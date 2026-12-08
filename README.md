@@ -82,20 +82,15 @@ If FlashKit saved you time, you can support its development from **Settings → 
 
 ## Credits
 
-- Developer: **Shivraj Tode** — [GitHub](https://github.com/shivrajtode)
+- Developer: **Shivraj Tode** — [GitHub](https://github.com/shivrajtode) · Telegram: [Updates](https://t.me/shivrajtode) · [Discussion](https://t.me/shivrajtodechat) · [Profile](https://t.me/Shivraj_editx)
 - Built with [Go](https://go.dev) + [Gio](https://gioui.org) (vendored, see `third_party/gioui.org/PATCHES.md`)
 
-## Connect
+<div align="center">
 
-<p align="center">
-  <a href="https://github.com/shivrajtode"><img src="https://img.shields.io/badge/GitHub-shivrajtode-17181A?logo=github" alt="GitHub: shivrajtode"></a>
-  <a href="https://t.me/shivrajtode"><img src="https://img.shields.io/badge/Telegram-Updates-26A5E4?logo=telegram" alt="Telegram updates channel"></a>
-  <a href="https://t.me/shivrajtodechat"><img src="https://img.shields.io/badge/Telegram-Discussion-26A5E4?logo=telegram" alt="Telegram discussion chat"></a>
-  <a href="https://t.me/Shivraj_editx"><img src="https://img.shields.io/badge/Telegram-Shivraj_editx-26A5E4?logo=telegram" alt="Telegram: Shivraj_editx"></a>
-</p>
+<a href="https://t.me/Shivraj_editx"><img src="https://t.me/i/userpic/320/Shivraj_editx.jpg" width="105" height="105" alt="@Shivraj_editx on Telegram: the live profile picture"></a>&nbsp;<a href="https://t.me/Shivraj_editx"><img src="assets/brand/author-card.svg" alt="Made by @Shivraj_editx on Telegram, creator of FlashKit Desktop" width="420" height="105"></a>
 
-<p align="center">
-  <a href="https://github.com/shivrajtode"><img src="https://avatars.githubusercontent.com/shivrajtode" width="80" height="80" alt="Shivraj Tode"></a>
-</p>
+If FlashKit saved you time, drop a ⭐ on the repo. It really helps!
 
-<p align="center"><sub>FlashKit Desktop · MIT License · See <a href="LICENSE">LICENSE</a></sub></p>
+<sub>FlashKit Desktop · MIT License · See <a href="LICENSE">LICENSE</a></sub>
+
+</div>
