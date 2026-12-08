@@ -797,24 +797,18 @@ conversation content anywhere in it.
   the initials "ST". The picture is a circle with exactly ONE
   ring: a single 3dp amber ellipse stroke around it. No second
   ring, no glow, no gradient.
-- **Buy Me a Coffee — live QR, offline shows no QR (2026-12-07):**
-  the QR is loaded live from one fixed URL
-  (`https://raw.githubusercontent.com/shivrajtode/Flashkit-Desktop/main/assets/coffee-qr.png`,
-  constant `CoffeeQRURL` in `about.go`) every time the dialog
-  opens — never embedded, never cached to disk — so Shiva can
-  replace the image at that URL and every old version shows the
-  new QR with no app update. When offline the dialog shows NO QR
-  at all and instead says "Please connect to the internet to view
-  the QR code." (the "Scan the QR code" line is hidden too). A
-  fetch failure shows the same message, never a broken image;
-  HTTP 404 means no QR is hosted yet and shows the placeholder
-  "QR code will appear here". Pinned by `TestFetchCoffeeQR` and
+- **Buy Me a Coffee — QR, offline shows no QR (2026-12-07):**
+  the QR is fetched when the dialog opens — never embedded, never
+  cached to disk. When offline the dialog shows NO QR at all and
+  instead says "Please connect to the internet to view the QR
+  code." (the "Scan the QR code" line is hidden too). A fetch
+  failure shows the same message, never a broken image; HTTP 404
+  means no QR is hosted yet and shows the placeholder "QR code
+  will appear here". Pinned by `TestFetchCoffeeQR` and
   `TestCoffeeDialogOffline`; `FLASHKIT_COFFEE_OFFLINE=1` forces
   the offline path for testing. There is NO payment number, UPI
   ID or payment link anywhere in the UI, code or docs for this
-  feature — Shiva sends his payment QR image separately and hosts
-  it at `CoffeeQRURL`. Until that image is hosted the payment
-  flow is intentionally incomplete; nothing was invented.
+  feature.
 - **Verification (2026-12-07):** `go vet ./...` clean,
   `go test ./...` green (new `TestAvatarURL`,
   `TestAvatarFallbackDecodes`, `TestCoffeeDialogPlaceholder`,

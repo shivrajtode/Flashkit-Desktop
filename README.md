@@ -78,9 +78,7 @@ Flashing can erase data or brick a device if the image is wrong. Risky partition
 
 ## Support
 
-If FlashKit saved you time, you can support its development from **Settings → About → Buy me a coffee**. The QR there is loaded live, so it always shows the current one. You can also scan it right here:
-
-![Buy me a coffee — scan to support FlashKit](docs/screenshots/coffee.png)
+If FlashKit saved you time, you can support its development from **Settings → About → Buy me a coffee**.
 
 ## Credits
 
