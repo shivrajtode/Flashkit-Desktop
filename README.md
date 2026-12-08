@@ -13,7 +13,7 @@
 
 **Flash, sideload and rescue an Android device over USB — from your Windows PC.**
 
-One universal download: `FlashKit-Windows.exe` is a single 32-bit Windows exe. It runs on 32-bit Windows natively, on 64-bit Windows via WOW64, and on ARM64 Windows via x86 emulation. There are no separate 32-bit / 64-bit / ARM64 downloads. It is light for old and low-end desktops: a stripped ~12.5 MB download, event-driven rendering (no idle frame loop), and a Low-end mode in Settings → Appearance.
+One universal download: a single `FlashKit-Windows.exe` runs on every PC — 32-bit, 64-bit and ARM64 Windows. No separate downloads per PC type. It is light for old and low-end desktops: a stripped ~12.5 MB download, event-driven rendering (no idle frame loop), and a Low-end mode in Settings → Appearance.
 
 No root, no Shizuku, no without-root modes — on a PC, adb/fastboot do everything. No adb/fastboot binaries are bundled; FlashKit uses the platform-tools on your computer.
 
@@ -56,7 +56,7 @@ Requires the **patched Go 1.24.4 toolchain** (see [DESIGN.md](DESIGN.md) §11 an
 ```sh
 ./build.sh
 # Linux test binary:   ./flashkit-linux
-# Universal Windows .exe (32-bit, runs on every PC): ./FlashKit-Windows.exe
+# Universal Windows .exe (runs on every PC): ./FlashKit-Windows.exe
 ```
 
 On Linux, Gio v0.10.3 needs Vulkan/EGL/X11 dev packages to compile:
