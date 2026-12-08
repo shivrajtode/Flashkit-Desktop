@@ -49,10 +49,6 @@ Requires [Android platform-tools](https://developer.android.com/tools/adb) (`adb
 | --- | --- |
 | ![Settings](docs/screenshots/settings.png) | ![About](docs/screenshots/about.png) |
 
-| Buy Me a Coffee | |
-| --- | --- |
-| ![Buy Me a Coffee](docs/screenshots/coffee.png) | |
-
 ## Build from source
 
 Requires the **patched Go 1.24.4 toolchain** (see [DESIGN.md](DESIGN.md) §11 and `go-toolchain/`): stock Go ≥ 1.20 builds an exe that panics on old Wine (`fatal error: bcryptprimitives.dll not found`). `build.sh` aborts if the toolchain is not patched; rebuild it with `sh go-toolchain/build-go124-patched.sh` after a VM replacement. Gio v0.10.3 is vendored (`third_party/gioui.org`).
