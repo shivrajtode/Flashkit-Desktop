@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="FlashKit logo">
+  <title>FlashKit</title>
+  <desc>Flash-memory chip mark: charcoal rounded-square chip with steel pins and an amber F whose crossbar is a lightning bolt. Flat fills only.</desc>
+  <!-- pins -->
+  <g fill="#8A919C">
+    <rect x="14" y="130" width="30" height="40"/>
+    <rect x="14" y="236" width="30" height="40"/>
+    <rect x="14" y="342" width="30" height="40"/>
+    <rect x="468" y="130" width="30" height="40"/>
+    <rect x="468" y="236" width="30" height="40"/>
+    <rect x="468" y="342" width="30" height="40"/>
+  </g>
+  <!-- chip body -->
+  <rect x="40" y="40" width="432" height="432" rx="88" fill="#17181A" stroke="#2E3237" stroke-width="3"/>
+  <!-- F + bolt, one amber gesture -->
+  <g fill="#F59E0B">
+    <rect x="144" y="124" width="72" height="264"/>
+    <rect x="144" y="124" width="228" height="72"/>
+    <polygon points="152,244 270,324 270,263 384,317 252,220 252,281"/>
+  </g>
+</svg>

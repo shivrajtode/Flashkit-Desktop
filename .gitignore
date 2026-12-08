@@ -1,0 +1,14 @@
+# Binaries — releases carry the exe, the repo carries source.
+FlashKit-Windows.exe
+FlashKit-Windows-diag.exe
+flashkit-linux
+flashkit-linux-diag
+flashkit-diag.txt
+
+# Local build / test output
+/tmp/
+*.test
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

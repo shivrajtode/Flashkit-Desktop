@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="FlashKit Desktop banner">
+  <title>FlashKit Desktop</title>
+  <desc>FlashKit Desktop — flash ROMs, sideload zips and run adb/fastboot from your PC.</desc>
+  <rect width="1280" height="360" fill="#17181A"/>
+  <rect y="356" width="1280" height="4" fill="#F59E0B"/>
+  <!-- chip mark, same geometry as assets/icon/make_icon.py, scaled to fit 96..264 -->
+  <g transform="translate(96,96) scale(0.328125)">
+    <g fill="#8A919C">
+      <rect x="14" y="130" width="30" height="40"/>
+      <rect x="14" y="236" width="30" height="40"/>
+      <rect x="14" y="342" width="30" height="40"/>
+      <rect x="468" y="130" width="30" height="40"/>
+      <rect x="468" y="236" width="30" height="40"/>
+      <rect x="468" y="342" width="30" height="40"/>
+    </g>
+    <rect x="40" y="40" width="432" height="432" rx="88" fill="#17181A" stroke="#2E3237" stroke-width="3"/>
+    <g fill="#F59E0B">
+      <rect x="144" y="124" width="72" height="264"/>
+      <rect x="144" y="124" width="228" height="72"/>
+      <polygon points="152,244 270,324 270,263 384,317 252,220 252,281"/>
+    </g>
+  </g>
+  <text x="300" y="168" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="700" letter-spacing="4" fill="#F4F4F2">FLASHKIT</text>
+  <text x="302" y="212" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" letter-spacing="10" fill="#F59E0B">DESKTOP</text>
+  <text x="302" y="262" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#8A919C">Flash ROMs, sideload zips and run adb / fastboot from your PC.</text>
+</svg>

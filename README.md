@@ -1,0 +1,103 @@
+<p align="center">
+  <img src="assets/brand/banner.svg" alt="FlashKit Desktop — flash ROMs, sideload zips and run adb / fastboot from your PC." width="100%">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue.svg" alt="Platform: Windows, Linux">
+  <img src="https://img.shields.io/badge/Go-1.24-00ADD8.svg" alt="Go 1.24">
+  <img src="https://img.shields.io/badge/UI-Gio%20v0.10.3-17181A.svg" alt="UI: Gio v0.10.3">
+</p>
+
+# FlashKit Desktop
+
+**Flash, sideload and rescue an Android device over USB — from your Windows PC.**
+
+One universal download: `FlashKit-Windows.exe` is a single 32-bit Windows exe. It runs on 32-bit Windows natively, on 64-bit Windows via WOW64, and on ARM64 Windows via x86 emulation. There are no separate 32-bit / 64-bit / ARM64 downloads. It is light for old and low-end desktops: a stripped ~12.5 MB download, event-driven rendering (no idle frame loop), and a Low-end mode in Settings → Appearance.
+
+No root, no Shizuku, no without-root modes — on a PC, adb/fastboot do everything. No adb/fastboot binaries are bundled; FlashKit uses the platform-tools on your computer.
+
+> **Looking for the phone version?** [FlashKit](https://github.com/shivrajtode/flashkit) turns a rooted phone into a pocket flashing station over OTG. This repo is the PC version.
+
+## Download
+
+Get the latest exe from [**Releases**](https://github.com/shivrajtode/Flashkit-Desktop/releases). No install — just run it.
+
+Requires [Android platform-tools](https://developer.android.com/tools/adb) (`adb` + `fastboot`) on your PC. On first run FlashKit looks for them in Settings, on `PATH`, in the usual SDK locations, and in a `platform-tools/` folder next to the exe. If nothing is found, Settings offers to download Google's official platform-tools zip (with your confirmation) and install it next to the app.
+
+## What it can do
+
+- **Device detection** (`adb devices` + `fastboot devices`, live refresh) with a clear "no device attached" state. Device actions are disabled, never silently failing, when nothing is plugged in.
+- **Sideload** a ROM zip, **flash** images/partitions (12 partitions + typed name; risky partitions need a type-the-name confirm), **install APKs** (file picker, drag-and-drop where supported), **reboot** (system / bootloader / recovery / sideload / fastbootd), **GSI flash** (3 chained stages), **recovery black-screen fix**, **erase partition** (triple-gated: two confirms, then type the exact partition name).
+- **Raw console** with all 35 presets (18 fastboot + 17 adb) plus custom commands (`adb …` / `fastboot …` typed input switches tool). Dangerous presets ask first.
+- **File manager over adb** (`/sdcard`: browse, push, pull, delete, rename, new folder) and a **local file browser** for picking zips/images/APKs.
+- **Job log** with live output, progress and Cancel.
+- **Settings**: platform-tools location (auto-detect or download), theme (Light/Dark), Reduce Transparency, Increased Contrast, Low-end mode (old / low-RAM PCs: animations off, job log at 2 fps).
+- **Professional tool look** — flat charcoal `#17181A` + amber `#F59E0B`, solid surfaces, Go + Go Mono type. No gradients, no glass, no decoration. See [DESIGN.md](DESIGN.md) for the spec.
+
+## Screenshots
+
+| Home | Files |
+| --- | --- |
+| ![Home](docs/screenshots/home.png) | ![Files](docs/screenshots/files.png) |
+
+| Console | Storage |
+| --- | --- |
+| ![Console](docs/screenshots/console.png) | ![Storage](docs/screenshots/storage.png) |
+
+| Settings | About |
+| --- | --- |
+| ![Settings](docs/screenshots/settings.png) | ![About](docs/screenshots/about.png) |
+
+## Build from source
+
+Requires the **patched Go 1.24.4 toolchain** (see [DESIGN.md](DESIGN.md) §11 and `go-toolchain/`): stock Go ≥ 1.20 builds an exe that panics on old Wine (`fatal error: bcryptprimitives.dll not found`). `build.sh` aborts if the toolchain is not patched; rebuild it with `sh go-toolchain/build-go124-patched.sh` after a VM replacement. Gio v0.10.3 is vendored (`third_party/gioui.org`).
+
+```sh
+./build.sh
+# Linux test binary:   ./flashkit-linux
+# Universal Windows .exe (32-bit, runs on every PC): ./FlashKit-Windows.exe
+```
+
+On Linux, Gio v0.10.3 needs Vulkan/EGL/X11 dev packages to compile:
+
+```sh
+apt-get install -y libvulkan-dev mesa-vulkan-drivers libegl-dev \
+  libgles2-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libx11-xcb-dev libxcursor-dev libxfixes-dev libxi-dev
+```
+
+```sh
+go vet ./...
+go test -count=1 ./...
+```
+
+## Safety
+
+Flashing can erase data or brick a device if the image is wrong. Risky partitions need you to type the exact partition name. Read the job log before you confirm anything, and keep a backup of anything you cannot afford to lose.
+
+## Support
+
+If FlashKit saved you time, you can support its development from **Settings → About → Buy me a coffee**. The QR there is loaded live, so it always shows the current one. You can also scan it right here:
+
+![Buy me a coffee — scan to support FlashKit](docs/screenshots/coffee.png)
+
+## Credits
+
+- Developer: **Shivraj Tode** — [GitHub](https://github.com/shivrajtode)
+- Built with [Go](https://go.dev) + [Gio](https://gioui.org) (vendored, see `third_party/gioui.org/PATCHES.md`)
+
+## Connect
+
+<p align="center">
+  <a href="https://github.com/shivrajtode"><img src="https://img.shields.io/badge/GitHub-shivrajtode-17181A?logo=github" alt="GitHub: shivrajtode"></a>
+  <a href="https://t.me/shivrajtode"><img src="https://img.shields.io/badge/Telegram-Updates-26A5E4?logo=telegram" alt="Telegram updates channel"></a>
+  <a href="https://t.me/shivrajtodechat"><img src="https://img.shields.io/badge/Telegram-Discussion-26A5E4?logo=telegram" alt="Telegram discussion chat"></a>
+  <a href="https://t.me/Shivraj_editx"><img src="https://img.shields.io/badge/Telegram-Shivraj_editx-26A5E4?logo=telegram" alt="Telegram: Shivraj_editx"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/shivrajtode"><img src="https://avatars.githubusercontent.com/shivrajtode" width="80" height="80" alt="Shivraj Tode"></a>
+</p>
+
+<p align="center"><sub>FlashKit Desktop · MIT License · See <a href="LICENSE">LICENSE</a></sub></p>
