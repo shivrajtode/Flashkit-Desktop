@@ -84,6 +84,10 @@ Flashing can erase data or brick a device if the image is wrong. Risky partition
 
 If FlashKit saved you time, you can support its development from **Settings → About → Buy me a coffee**.
 
+<p align="center">
+  <img src="docs/screenshots/coffee.png" alt="Buy Me a Coffee dialog" width="780">
+</p>
+
 ## Credits
 
 - Developer: **Shivraj Tode** — [GitHub](https://github.com/shivrajtode) · Telegram: [Updates](https://t.me/shivrajtode) · [Discussion](https://t.me/shivrajtodechat) · [Profile](https://t.me/Shivraj_editx)
