@@ -8,15 +8,17 @@ package engine
 // What it proves, in order:
 //  1. adb push (the Storage Push path) + pull round-trip.
 //  2. adb reboot bootloader, then fastboot sees the device.
-//  3. fastboot flash boot with the emulator's OWN boot image
-//     (pulled from the device first, so the exact bytes go back),
-//     then fastboot reboot and the device comes back to adb.
-//     That is a real flash, end to end — not a dry run.
-//     The emulator's boot partition is A/B (boot_a/boot_b), so the
-//     test discovers the by-name layout first. If the device never
-//     shows in bootloader fastboot, it falls back to userspace
-//     fastbootd (`adb reboot fastboot`), which the emulator's
-//     recovery supports and which also accepts `fastboot flash`.
+//  3. fastboot flash with the emulator's OWN image of that
+//     partition (pulled from the device first, so the exact bytes
+//     go back), then fastboot reboot and the device comes back to
+//     adb. That is a real flash, end to end — not a dry run.
+//     The emulator has no boot partition at all (its kernel is
+//     loaded from host files) and no fastboot interface unless it
+//     is started with `-fastboot <port>` (see device-flash.yml),
+//     so the flash target is discovered from by-name: vbmeta
+//     first (small, present on the emulator), then boot_a/boot_b/
+//     boot. If the device never shows in bootloader fastboot, it
+//     falls back to userspace fastbootd (`adb reboot fastboot`).
 // If pulling the boot image fails, the flash still runs with a
 // small scratch file and only the flash command's success is
 // checked (the emulator is disposable; the reboot check is skipped
@@ -109,23 +111,27 @@ func TestDeviceCheck(t *testing.T) {
 	}
 	t.Log("push/pull round-trip: OK")
 
-	// 2. Pull the emulator's own boot image, to flash it back.
-	// The emulator is A/B, so the boot partition is boot_a/boot_b
-	// (a plain "boot" by-name entry may not exist at all).
+	// 2. Pull the emulator's own image of a real partition, to
+	// flash it back. The emulator has no boot partition (its
+	// kernel comes from host files), so vbmeta — small, and
+	// present in by-name — is the flash target there; boot_a/
+	// boot_b/boot are the targets on a real A/B phone.
 	byName, _ := runOutput(adb, []string{"-s", serial, "shell", "ls", "/dev/block/by-name/"}, 15*time.Second)
 	t.Logf("by-name partitions: %s", strings.TrimSpace(byName))
-	bootImg := filepath.Join(dir, "boot.img")
+	flashImg := filepath.Join(dir, "flash.img")
+	flashPart := ""
 	roundTrip := false
-	for _, cand := range []string{"boot_a", "boot_b", "boot"} {
+	for _, cand := range []string{"vbmeta", "boot_a", "boot_b", "boot"} {
 		if !strings.Contains(byName, cand) {
 			continue
 		}
-		if _, err := runOutput(adb, []string{"-s", serial, "pull", "/dev/block/by-name/" + cand, bootImg}, 120*time.Second); err != nil {
+		if _, err := runOutput(adb, []string{"-s", serial, "pull", "/dev/block/by-name/" + cand, flashImg}, 120*time.Second); err != nil {
 			t.Logf("pull %s failed: %v", cand, err)
 			continue
 		}
-		if fi, err := os.Stat(bootImg); err == nil && fi.Size() > 1024*1024 {
+		if fi, err := os.Stat(flashImg); err == nil && fi.Size() > 0 {
 			roundTrip = true
+			flashPart = cand
 			t.Logf("pulled real %s (%d bytes)", cand, fi.Size())
 			break
 		}
@@ -133,11 +139,12 @@ func TestDeviceCheck(t *testing.T) {
 	if !roundTrip {
 		// Fallback: a small scratch image; only the flash command
 		// itself is checked, the reboot check is skipped below.
-		bootImg = filepath.Join(dir, "scratch.img")
-		if err := os.WriteFile(bootImg, make([]byte, 1024*1024), 0o644); err != nil {
+		flashPart = "boot"
+		flashImg = filepath.Join(dir, "scratch.img")
+		if err := os.WriteFile(flashImg, make([]byte, 1024*1024), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		t.Log("WARNING: could not pull the real boot image; flashing a scratch image instead")
+		t.Log("WARNING: could not pull a real partition image; flashing a scratch image instead")
 	}
 
 	// 3. Reboot to bootloader, fastboot must see the device.
@@ -163,13 +170,13 @@ func TestDeviceCheck(t *testing.T) {
 	}
 	t.Logf("fastboot getvar product: %s", strings.TrimSpace(fbOut))
 
-	// 4. THE FLASH: fastboot flash boot <image>.
-	lines := runJob(t, e, "fastboot", serial, []string{"flash", "boot", bootImg}, "flash boot", 300*time.Second)
+	// 4. THE FLASH: fastboot flash <partition> <image>.
+	lines := runJob(t, e, "fastboot", serial, []string{"flash", flashPart, flashImg}, "flash "+flashPart, 300*time.Second)
 	joined := strings.Join(lines, "\n")
 	if !strings.Contains(strings.ToLower(joined), "finished") && !strings.Contains(strings.ToLower(joined), "okay") {
 		t.Fatalf("flash output lacks Finished/OKAY: %q", joined)
 	}
-	t.Log("fastboot flash boot: OK")
+	t.Logf("fastboot flash %s: OK", flashPart)
 
 	if !roundTrip {
 		t.Log("flash command accepted; reboot check skipped (scratch image)")
