@@ -114,7 +114,15 @@ func TestDeviceCheck(t *testing.T) {
 	// This is the read half of a flash round-trip; the write half
 	// needs fastboot, which the emulator does not have (see the
 	// file header). A scratch file is used only if no partition
-	// can be pulled at all.
+	// can be pulled at all. The emulator's adbd runs as the shell
+	// user, which cannot read block devices, so ask for root
+	// first (works on the userdebug emulator image).
+	if _, err := runOutput(adb, []string{"-s", serial, "root"}, 30*time.Second); err == nil {
+		e.waitForAdbState(ctx, serial, "device", 60*time.Second)
+		t.Log("adb root: OK (adbd restarted as root)")
+	} else {
+		t.Logf("adb root not available: %v", err)
+	}
 	byName, _ := runOutput(adb, []string{"-s", serial, "shell", "ls", "/dev/block/by-name/"}, 15*time.Second)
 	t.Logf("by-name partitions: %s", strings.TrimSpace(byName))
 	flashImg := filepath.Join(dir, "flash.img")
@@ -140,22 +148,42 @@ func TestDeviceCheck(t *testing.T) {
 	}
 
 	// 3. Recovery + sideload handshake (the zip-flash flow).
-	runJob(t, e, "adb", serial, []string{"reboot", "recovery"}, "reboot to recovery", 60*time.Second)
-	if !e.waitForAdbState(ctx, serial, "recovery", 120*time.Second) {
-		t.Fatal("device never entered recovery mode")
-	}
+	// A reboot command can hang or time out even though the
+	// reboot was issued, so rebootTo tolerates that: the state
+	// wait afterwards is the real check.
+	rebootTo(t, e, ctx, serial, "recovery", "recovery")
 	t.Log("recovery mode: OK")
-	runJob(t, e, "adb", serial, []string{"reboot", "sideload"}, "reboot to sideload", 60*time.Second)
-	if !e.waitForAdbState(ctx, serial, "sideload", 120*time.Second) {
-		t.Fatal("device never entered sideload mode")
-	}
+	rebootTo(t, e, ctx, serial, "sideload", "sideload")
 	t.Log("sideload mode: OK")
 
 	// 4. Back to Android.
-	runJob(t, e, "adb", serial, []string{"reboot"}, "reboot to Android", 60*time.Second)
-	if !e.waitForAdbState(ctx, serial, "device", 180*time.Second) {
-		t.Fatal("device did not come back to adb after recovery/sideload")
-	}
+	rebootTo(t, e, ctx, serial, "", "device")
 	t.Log("device back on adb after recovery/sideload: RECOVERY FLASH PATH WORKS")
 	t.Log("NOTE: fastboot flash itself is untestable on the emulator (no bootloader fastboot) — needs a real phone")
+}
+
+// rebootTo issues `adb reboot <target>` (plain `adb reboot` when
+// target is "") and waits for the device to report wantState. The
+// reboot command itself may time out or fail even when the reboot
+// was issued, so a non-success job status is only a warning — the
+// state wait decides pass or fail.
+func rebootTo(t *testing.T, e *Engine, ctx context.Context, serial, target, wantState string) {
+	t.Helper()
+	args := []string{"reboot"}
+	if target != "" {
+		args = append(args, target)
+	}
+	title := "reboot to " + wantState
+	j := e.Run("adb", serial, args, title, 180*time.Second)
+	select {
+	case <-j.Done:
+	case <-time.After(180*time.Second + 30*time.Second):
+		t.Logf("%s: job did not finish, continuing to state wait", title)
+	}
+	if j.Status != JobSuccess {
+		t.Logf("%s: command status=%v (reboot may still have been issued), lines=%v", title, j.Status, j.Lines())
+	}
+	if !e.waitForAdbState(ctx, serial, wantState, 180*time.Second) {
+		t.Fatalf("device never entered state %q after %s", wantState, title)
+	}
 }
