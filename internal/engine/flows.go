@@ -204,7 +204,7 @@ func (e *Engine) Flash(serial, partition, imagePath string, disableVerity bool) 
 		return j
 	}
 	if !e.isFastbootDevice(serial) {
-		return failedJob(title, "device %s is not in fastboot mode (state %q): reboot to the bootloader first", serial, e.GetState(serial))
+		return failedJob(title, "device %s is not in fastboot mode (state %q): reboot to the bootloader first — if the phone IS in fastboot mode but still not listed, this PC is missing the fastboot driver (install the Android Bootloader Interface driver, then try again)", serial, e.GetState(serial))
 	}
 	args := []string{"flash", partition, imagePath}
 	if disableVerity && OffersDisableVerity(partition) {
@@ -229,7 +229,7 @@ func (e *Engine) Erase(serial, partition string) *Job {
 		return j
 	}
 	if !e.isFastbootDevice(serial) {
-		return failedJob(title, "device %s is not in fastboot mode (state %q): reboot to the bootloader first", serial, e.GetState(serial))
+		return failedJob(title, "device %s is not in fastboot mode (state %q): reboot to the bootloader first — if the phone IS in fastboot mode but still not listed, this PC is missing the fastboot driver (install the Android Bootloader Interface driver, then try again)", serial, e.GetState(serial))
 	}
 	return e.Run("fastboot", serial, []string{"erase", partition}, title, 120*time.Second)
 }
@@ -360,7 +360,7 @@ func (e *Engine) GSIFlash(serial, vbmetaPath, imagePath string, clean bool, imag
 		return j
 	}
 	if !e.isFastbootDevice(serial) {
-		return failedJob(title, "device %s is not in fastboot mode (state %q): reboot to the bootloader first", serial, e.GetState(serial))
+		return failedJob(title, "device %s is not in fastboot mode (state %q): reboot to the bootloader first — if the phone IS in fastboot mode but still not listed, this PC is missing the fastboot driver (install the Android Bootloader Interface driver, then try again)", serial, e.GetState(serial))
 	}
 
 	partition := imageKind // "system" or "super"

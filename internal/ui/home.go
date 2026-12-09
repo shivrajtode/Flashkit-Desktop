@@ -139,7 +139,7 @@ func layoutHome(gtx layout.Context, a *App) layout.Dimensions {
 					return DrawLabel(gtx, a.Theme, "FLASHKIT", TypeTitle, font.SemiBold, pal.Text)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return DrawLabelMono(gtx, a.Theme, "v1.2", TypeFootnote, font.Normal, pal.Muted)
+					return DrawLabelMono(gtx, a.Theme, "v1.2.1", TypeFootnote, font.Normal, pal.Muted)
 				}),
 			)
 		},

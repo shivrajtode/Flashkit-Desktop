@@ -396,7 +396,7 @@ func TestJobCancel(t *testing.T) {
 }
 
 func TestVersion(t *testing.T) {
-	if Version != "v1.2" {
-		t.Errorf("Version = %q, want v1.2", Version)
+	if Version != "v1.2.1" {
+		t.Errorf("Version = %q, want v1.2.1", Version)
 	}
 }

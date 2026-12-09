@@ -61,8 +61,8 @@ type App struct {
 	devices    []engine.Device
 	devErr     string
 	devCh      chan devResult
-	refreshing bool
-	selected   int // index into devices, -1 = none
+	refreshing atomic.Bool // set while a Devices() call is in flight; atomic because the auto-poll ticker (loop) and the UI goroutine both touch it
+	selected   int         // index into devices, -1 = none
 
 	// Tools.
 	toolsAdb, toolsFastboot string
@@ -173,7 +173,7 @@ func NewApp(eng *engine.Engine, s *settings.Settings) *App {
 	return a
 }
 
-// Run opens the 1100x750 window titled "FlashKit · v1.2" and runs the
+// Run opens the 1100x750 window titled "FlashKit · v1.2.1" and runs the
 // event loop. It blocks until the window is closed. main.go calls
 // this; it owns app.Main on the main goroutine.
 func Run() error {
@@ -181,7 +181,7 @@ func Run() error {
 	go func() {
 		w := new(app.Window)
 		w.Option(
-			app.Title("FlashKit · v1.2"),
+			app.Title("FlashKit · v1.2.1"),
 			// 1000x680 default, 800x520 minimum: the old 1100x750
 			// (min 900x600) did not fit 1024x768 low-end screens.
 			app.Size(unit.Dp(1000), unit.Dp(680)),
@@ -210,6 +210,22 @@ func (a *App) loop(w *app.Window) {
 			uiDiagLogf("NO FrameEvent in 10s after start (window alive, no frames delivered)")
 		} else {
 			uiDiagLogf("frames in first 10s=%d", n)
+		}
+	}()
+	// Auto-refresh the device list: the target changes state on its
+	// own (recovery -> sideload, system -> fastboot, reboot ->
+	// booted) and the list used to go stale until Refresh was
+	// pressed by hand — on a real PC (2026-12-09) a phone already
+	// in sideload still showed "recovery", a phone in fastboot
+	// showed as nothing, and a rebooted phone stayed "No device
+	// attached". RefreshDevices is already guarded against
+	// overlapping refreshes, and the tick is process-lifetime: the
+	// loop returning closes the window and the process exits.
+	go func() {
+		t := time.NewTicker(devicePollInterval)
+		defer t.Stop()
+		for range t.C {
+			a.RefreshDevices()
 		}
 	}()
 	for {
@@ -245,12 +261,18 @@ func (a *App) Invalidate() {
 // Devices.
 // ---------------------------------------------------------------------
 
+// devicePollInterval is how often the device list re-reads itself
+// in the background (see loop). 3s keeps the Home state current
+// across recovery/sideload/fastboot changes without hammering adb:
+// each poll is one `adb devices -l` plus one `fastboot devices`.
+const devicePollInterval = 3 * time.Second
+
 // RefreshDevices re-lists attached targets in the background.
 func (a *App) RefreshDevices() {
-	if a.refreshing {
+	if a.refreshing.Load() {
 		return
 	}
-	a.refreshing = true
+	a.refreshing.Store(true)
 	go func() {
 		devs, err := a.Engine.Devices()
 		a.devCh <- devResult{devs: devs, err: err}
@@ -309,7 +331,7 @@ func (a *App) clicksSuppressed() bool {
 func (a *App) pollDevices() {
 	select {
 	case r := <-a.devCh:
-		a.refreshing = false
+		a.refreshing.Store(false)
 		a.devices = r.devs
 		if r.err != nil {
 			a.devErr = r.err.Error()

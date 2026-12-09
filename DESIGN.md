@@ -228,6 +228,34 @@ not a known adb state. A real device line always carries a known
 state token in field 2. Covered by
 `TestParseAdbDevicesSkipsDaemonLines`.
 
+### Device state (fixed 2026-12-09, real-PC report) — shipped in v1.2.1
+
+Two state bugs surfaced on a real PC (tulip in OrangeFox sideload):
+the Home tab showed "recovery" while the phone was already in
+sideload, and a phone in fastboot showed as nothing.
+
+1. **The list was never re-read.** `RefreshDevices` ran only at
+   startup, on manual Refresh, and after repair/reboot — there was
+   no polling, so every state change after startup showed stale
+   data. The UI now re-lists every 3s (`devicePollInterval` in
+   internal/ui/app.go; `RefreshDevices` already guards against
+   overlapping refreshes).
+2. **`GetState` trusted `adb get-state`, which lags.** In sideload
+   mode get-state still answered "recovery" while `adb devices`
+   reported the true transport state "sideload". `GetState` now
+   reads `adb devices` first (same source the Home tab shows) and
+   keeps get-state only as a fallback, then the fastboot check.
+   Covered by `TestGetStatePrefersAdbDevicesOverGetState`,
+   `TestGetStateFallsBackToGetState`, `TestDevicesFastbootOnly`.
+3. **Fastboot needs a driver on Windows.** A phone in fastboot mode
+   is invisible to `fastboot devices` without the Android
+   Bootloader Interface driver, which looks identical to "no
+   device". Flash/Erase/GSI errors now say so instead of only
+   "not in fastboot mode".
+4. **Files tab in recovery.** `/sdcard` is encrypted in recovery,
+   so the listing failed and the tab showed nothing. It now falls
+   back to listing `/` with a hint (internal/ui/files.go).
+
 ## 4. Environment notes (this VM)
 
 - Go and the Vulkan/EGL/X11 dev packages live OUTSIDE `~` and are

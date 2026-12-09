@@ -32,7 +32,13 @@ func TestSideloadStopsWhenDone(t *testing.T) {
 	adb := `#!/bin/sh
 echo "$(date +%s.%N) adb $*" >> "$FK_LOG"
 if [ "$1" = "devices" ]; then
-  printf 'List of devices attached\nABC123\tdevice product:tulip model:Redmi_Note_6_Pro device:tulip\n\n'
+  # The devices list and get-state both read the same server-side
+  # transport state on real adb, so the fake keeps them in sync:
+  # after "reboot sideload" both report sideload. (GetState trusts
+  # "adb devices" first — a fake that left it at "device" would
+  # make the wait below hang, which cannot happen on real adb.)
+  if [ -f "$FK_STATE" ]; then st=$(cat "$FK_STATE"); else st=device; fi
+  printf "List of devices attached\nABC123\t%s product:tulip model:Redmi_Note_6_Pro device:tulip\n\n" "$st"
   exit 0
 fi
 if [ "$1" = "-s" ] && [ "$3" = "get-state" ]; then

@@ -18,18 +18,19 @@ import (
 )
 
 type filesState struct {
-	list         widget.List
-	path         string
-	entries      []engine.RemoteEntry
-	err          string
-	loading      bool
-	loaded       bool // a listing has returned at least once
-	listedSerial string // serial the current listing belongs to
-	selected     int // -1 = none
-	rowClicks    []*widget.Clickable
-	refreshAfter *engine.Job
-	ch           chan filesResult
-	lastClick    time.Time
+	list          widget.List
+	path          string
+	entries       []engine.RemoteEntry
+	err           string
+	note          string // mild hint shown under the header, e.g. why /sdcard fell back to / in recovery
+	loading       bool
+	loaded        bool   // a listing has returned at least once
+	listedSerial  string // serial the current listing belongs to
+	selected      int    // -1 = none
+	rowClicks     []*widget.Clickable
+	refreshAfter  *engine.Job
+	ch            chan filesResult
+	lastClick     time.Time
 	lastClickPath string // path of the row last clicked (not its index)
 
 	upBtn      GlassButton
@@ -94,6 +95,23 @@ func (f *filesState) poll(a *App) {
 		f.entries = r.entries
 		f.selected = -1
 		if r.err != nil {
+			// In recovery the storage is usually encrypted, so
+			// /sdcard does not exist and the listing fails with
+			// "not found" — on a real PC (2026-12-09) the Files
+			// tab then showed nothing at all in recovery home.
+			// Fall back to / once, with a hint, instead of a
+			// dead end. The fallback sets path to "/", so this
+			// cannot loop.
+			if f.path == "/sdcard" || strings.HasPrefix(f.path, "/sdcard/") {
+				if d, ok := a.SelectedDevice(); ok && d.State == "recovery" {
+					f.err = ""
+					f.note = "Showing / — /sdcard is not available in recovery (storage is encrypted there). Browse from / or reboot to system for your files."
+					f.path = "/"
+					f.refresh(a)
+					a.Invalidate()
+					return
+				}
+			}
 			f.err = r.err.Error()
 		} else {
 			f.err = ""
@@ -170,6 +188,7 @@ func layoutFiles(gtx layout.Context, a *App) layout.Dimensions {
 			if entry.IsDir && f.lastClickPath == entry.Path && now.Sub(f.lastClick) < 400*time.Millisecond {
 				f.path = entry.Path
 				f.selected = -1
+				f.note = ""
 				f.refresh(a)
 			} else {
 				f.selected = i
@@ -200,6 +219,7 @@ func layoutFiles(gtx layout.Context, a *App) layout.Dimensions {
 						if f.upBtn.Clicked(gtx) {
 							if f.path != "/sdcard" {
 								f.path = path.Dir(f.path)
+								f.note = ""
 								f.refresh(a)
 							}
 						}
@@ -209,6 +229,7 @@ func layoutFiles(gtx layout.Context, a *App) layout.Dimensions {
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						d := f.refreshBtn.Layout(gtx, a.Theme)
 						if f.refreshBtn.Clicked(gtx) {
+							f.note = ""
 							f.refresh(a)
 						}
 						return d
@@ -259,6 +280,12 @@ func layoutFiles(gtx layout.Context, a *App) layout.Dimensions {
 				)
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(12)}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if f.note == "" {
+					return layout.Dimensions{}
+				}
+				return DrawLabel(gtx, a.Theme, f.note, TypeFootnote, font.Normal, pal.Muted)
+			}),
 		)
 	}
 

@@ -179,11 +179,26 @@ func mapAdbState(raw string) string {
 // "device", "recovery", "sideload", "bootloader", "offline",
 // "unauthorized", or "unknown" when the device cannot be reached at
 // all. It never blocks long and never panics.
+//
+// `adb devices` is the authority here, not `adb get-state`: the
+// devices list reports the transport state ("sideload" for a device
+// in sideload mode), while get-state has been seen to lag behind —
+// on a real PC (2026-12-09) a phone already in OrangeFox sideload
+// still answered "recovery" to get-state, so the sideload flow
+// refused it. get-state stays only as a fallback for a serial the
+// devices list does not show.
 func (e *Engine) GetState(serial string) string {
 	if serial == "" {
 		return "unknown"
 	}
 	if adb := e.AdbBinary(); adb != "" {
+		if out, err := runOutput(adb, []string{"devices"}, 10*time.Second); err == nil {
+			for _, d := range parseAdbDevices(out) {
+				if d.Serial == serial {
+					return d.State
+				}
+			}
+		}
 		if out, err := runOutput(adb, []string{"-s", serial, "get-state"}, 10*time.Second); err == nil {
 			switch strings.ToLower(strings.TrimSpace(out)) {
 			case "device", "recovery", "sideload", "bootloader", "offline", "unauthorized":

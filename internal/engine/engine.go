@@ -26,8 +26,8 @@ import (
 
 // Version is the FlashKit feature version this engine implements.
 // It matches the g12 feature map in the APK (PLAN.md §8), now
-// labelled v1.2 desktop.
-const Version = "v1.2"
+// labelled v1.2.1 desktop.
+const Version = "v1.2.1"
 
 // DefaultJobTimeout is used when a caller passes a non-positive timeout.
 const DefaultJobTimeout = 300 * time.Second

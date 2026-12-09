@@ -76,6 +76,14 @@ go test -count=1 ./...
 
 Flashing can erase data or brick a device if the image is wrong. Risky partitions need you to type the exact partition name. Read the job log before you confirm anything, and keep a backup of anything you cannot afford to lose.
 
+## Windows says "Virus detected" when downloading?
+
+The exe is **not a virus** — it is **unsigned** (no paid code-signing certificate yet), new, and rarely downloaded, so Chrome / Windows Defender flag it on reputation alone. The source is public in this repo and the exe is built from it with no packer.
+
+- **Keep the file:** in Chrome's Downloads page, click the file and choose **Keep** (or "Keep dangerous file"). In Windows Security → Virus & threat protection → Protection history, choose **Allow** on the FlashKit entry.
+- **Do not remove your antivirus to run FlashKit.** Allow this one file instead — removing protection leaves the whole PC exposed.
+- The permanent fix is a code-signed release; until then the file's SHA-256 on the release page is the way to check you got the real exe.
+
 ## Support
 
 If FlashKit saved you time, you can support its development from **Settings → About → Buy me a coffee**.
