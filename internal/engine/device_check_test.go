@@ -8,10 +8,11 @@ package engine
 // What it proves, in order:
 //  1. adb push (the Storage Push path) + pull round-trip.
 //  2. Pulling a real partition image (vbmeta) off the device.
-//  3. The recovery/sideload handshake FlashKit's zip-flash flow
-//     waits for: `adb reboot recovery` (state "recovery"), then
-//     `adb reboot sideload` (state "sideload"), then back to
-//     Android (state "device").
+//  3. The sideload handshake FlashKit's zip-flash flow waits
+//     for: straight from a booted device, `adb reboot sideload`
+//     (state "sideload"), then back to Android (state "device").
+//     That is the app's real Sideload path (flows.go) — no
+//     recovery stop first.
 // What it CANNOT prove, by design: fastboot flashing. The stock
 // emulator has no bootloader fastboot at all — `adb reboot
 // bootloader` just reboots back to Android, `adb reboot fastboot`
@@ -147,43 +148,50 @@ func TestDeviceCheck(t *testing.T) {
 		t.Logf("partition read OK (%s); the flash write needs a real phone — emulator has no fastboot", flashPart)
 	}
 
-	// 3. Recovery + sideload handshake (the zip-flash flow).
-	// A reboot command can hang or time out even though the
-	// reboot was issued, so rebootTo tolerates that: the state
-	// wait afterwards is the real check.
-	rebootTo(t, e, ctx, serial, "recovery", "recovery")
-	t.Log("recovery mode: OK")
+	// 3. Sideload handshake — the app's real zip-flash flow
+	// (flows.go Sideload): from a booted device it goes STRAIGHT
+	// to sideload via `adb reboot sideload`, no recovery stop
+	// first, then waits for the sideload state. A reboot command
+	// can hang or time out even though the reboot was issued, so
+	// rebootTo tolerates that: the state wait afterwards is the
+	// real check, and it logs the actual state as it polls.
 	rebootTo(t, e, ctx, serial, "sideload", "sideload")
 	t.Log("sideload mode: OK")
 
 	// 4. Back to Android.
-	rebootTo(t, e, ctx, serial, "", "device")
-	t.Log("device back on adb after recovery/sideload: RECOVERY FLASH PATH WORKS")
+	rebootTo(t, e, ctx, serial, "system", "device")
+	t.Log("device back on adb after sideload: RECOVERY FLASH PATH WORKS")
 	t.Log("NOTE: fastboot flash itself is untestable on the emulator (no bootloader fastboot) — needs a real phone")
 }
 
-// rebootTo issues `adb reboot <target>` (plain `adb reboot` when
-// target is "") and waits for the device to report wantState. The
-// reboot command itself may time out or fail even when the reboot
-// was issued, so a non-success job status is only a warning — the
-// state wait decides pass or fail.
+// rebootTo issues the app's own Reboot (e.Reboot) to target and
+// waits for the device to report wantState, logging the actual
+// state as it polls so the log shows what the device really did.
+// The reboot command itself may time out or fail even when the
+// reboot was issued, so a non-success job status is only a
+// warning — the state wait decides pass or fail.
 func rebootTo(t *testing.T, e *Engine, ctx context.Context, serial, target, wantState string) {
 	t.Helper()
-	args := []string{"reboot"}
-	if target != "" {
-		args = append(args, target)
-	}
 	title := "reboot to " + wantState
-	j := e.Run("adb", serial, args, title, 180*time.Second)
+	j := e.Reboot(serial, target)
 	select {
 	case <-j.Done:
-	case <-time.After(180*time.Second + 30*time.Second):
+	case <-time.After(90 * time.Second):
 		t.Logf("%s: job did not finish, continuing to state wait", title)
 	}
 	if j.Status != JobSuccess {
 		t.Logf("%s: command status=%v (reboot may still have been issued), lines=%v", title, j.Status, j.Lines())
 	}
-	if !e.waitForAdbState(ctx, serial, wantState, 180*time.Second) {
-		t.Fatalf("device never entered state %q after %s", wantState, title)
+	deadline := time.Now().Add(180 * time.Second)
+	for time.Now().Before(deadline) {
+		st := e.GetState(serial)
+		t.Logf("waiting for %q: current state=%q", wantState, st)
+		if st == wantState {
+			return
+		}
+		if !sleepOrDone(ctx, 10*time.Second) {
+			break
+		}
 	}
+	t.Fatalf("device never entered state %q after %s (last state=%q)", wantState, title, e.GetState(serial))
 }
