@@ -50,6 +50,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          emulator-options: -no-snapshot -no-snapshot-save -fastboot 5554
           script: |
             set -o pipefail
             FLASHKIT_DEVICE_CHECK=1 go test ./internal/engine/ -run TestDeviceCheck -v -timeout 25m 2>&1 | tee device-check.log
@@ -74,7 +75,7 @@ jobs:
           git fetch -q origin ci-shots || true
           if git show-ref --verify -q refs/remotes/origin/ci-shots; then git checkout -q -b ci-shots origin/ci-shots; else git checkout -q -b ci-shots; fi
           mkdir -p shots
-          cp "$GITHUB_WORKSPACE"/shots/. shots/
+          cp -r "$GITHUB_WORKSPACE"/shots/. shots/
           rm -rf shots-new
           git add -A
           git commit -q -m "device flash check for ${SHORT}" || echo "no changes to publish"
