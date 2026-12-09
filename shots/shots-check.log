@@ -1,9 +1,9 @@
 === Mac function check ===
 === RUN   TestMacCheck
---- PASS: TestMacCheck (0.37s)
+--- PASS: TestMacCheck (0.23s)
 PASS
-ok  	flashkit-desktop/internal/engine	0.378s
+ok  	flashkit-desktop/internal/engine	0.242s
 === RUN   TestMacCheckStorage
 --- PASS: TestMacCheckStorage (0.00s)
 PASS
-ok  	flashkit-desktop/internal/ui	0.034s
+ok  	flashkit-desktop/internal/ui	0.028s
