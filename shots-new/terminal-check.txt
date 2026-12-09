@@ -1,2 +1,0 @@
-Terminal.app not running before launch
-No Terminal window popped up while the app ran: OK
