@@ -95,19 +95,23 @@ jobs:
           TOKEN: ${{ github.token }}
           TEST: ${{ steps.test.outcome }}
           CHECK: ${{ steps.check.outcome }}
-        run: |
+          run: |
+          
           mkdir -p shots
           echo "test step: $TEST" > shots/status.txt
           echo "function check step: $CHECK" >> shots/status.txt
           SHORT=${GITHUB_SHA:0:7}
           W=$(mktemp -d)
-          cp -r shots "$W/shots"
+          cp -r shots "$W/shots-new"
           cd "$W"
           git init -q
           git config user.name "ci-bot"
           git config user.email "ci-bot@users.noreply.github.com"
-          git checkout -q -b ci-shots
-          git add -A
-          git commit -q -m "macOS screenshots for ${SHORT}"
           git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push -q -f origin ci-shots
+          git fetch -q origin ci-shots || true
+          if git show-ref --verify -q refs/remotes/origin/ci-shots; then git checkout -q -b ci-shots origin/ci-shots; else git checkout -q -b ci-shots; fi
+          mkdir -p shots
+          cp -r shots-new/. shots/
+          git add -A
+          git commit -q -m "macOS screenshots for ${SHORT}" || echo "no changes to publish"
+          git push -q origin ci-shots
