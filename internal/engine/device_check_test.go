@@ -110,6 +110,15 @@ func TestDeviceCheck(t *testing.T) {
 	}
 	t.Log("push/pull round-trip: OK")
 
+	// The emulator's adbd can drop offline for a moment between
+	// steps (run #19: it went offline right after push/pull, so
+	// the root, the pull, and the reboot pre-check all failed
+	// fast). Settle: do not start the next step until the device
+	// reports "device" again.
+	if !e.waitForAdbState(ctx, serial, "device", 60*time.Second) {
+		t.Fatalf("device never settled to state \"device\" after push/pull (state=%q)", e.GetState(serial))
+	}
+
 	// 2. Pull a real partition image off the device (vbmeta on
 	// the emulator; boot_a/boot_b/boot on a real A/B phone).
 	// This is the read half of a flash round-trip; the write half
@@ -169,18 +178,37 @@ func TestDeviceCheck(t *testing.T) {
 // state as it polls so the log shows what the device really did.
 // The reboot command itself may time out or fail even when the
 // reboot was issued, so a non-success job status is only a
-// warning — the state wait decides pass or fail.
+// warning — the state wait decides pass or fail. If Reboot fails
+// fast because the device is momentarily unreachable ("no adb
+// device found"), it settles and retries up to 3 times: on the
+// flaky emulator adbd the device can be offline for a few seconds
+// right when the reboot is issued.
 func rebootTo(t *testing.T, e *Engine, ctx context.Context, serial, target, wantState string) {
 	t.Helper()
 	title := "reboot to " + wantState
-	j := e.Reboot(serial, target)
-	select {
-	case <-j.Done:
-	case <-time.After(90 * time.Second):
-		t.Logf("%s: job did not finish, continuing to state wait", title)
+	issued := false
+	for attempt := 1; attempt <= 3 && !issued; attempt++ {
+		if !e.waitForAdbState(ctx, serial, "device", 60*time.Second) {
+			t.Logf("%s: device not settled to \"device\" before attempt %d (state=%q)", title, attempt, e.GetState(serial))
+			continue
+		}
+		j := e.Reboot(serial, target)
+		select {
+		case <-j.Done:
+		case <-time.After(90 * time.Second):
+			t.Logf("%s: job did not finish, continuing to state wait", title)
+			issued = true
+		}
+		if j.Status == JobSuccess || j.Status == JobCancelled {
+			// Success: issued. Cancelled (timeout): the reboot
+			// may still have been issued — the state wait decides.
+			issued = true
+		} else {
+			t.Logf("%s: attempt %d command status=%v, lines=%v", title, attempt, j.Status, j.Lines())
+		}
 	}
-	if j.Status != JobSuccess {
-		t.Logf("%s: command status=%v (reboot may still have been issued), lines=%v", title, j.Status, j.Lines())
+	if !issued {
+		t.Fatalf("%s: could not issue the reboot in 3 attempts (last state=%q)", title, e.GetState(serial))
 	}
 	deadline := time.Now().Add(180 * time.Second)
 	for time.Now().Before(deadline) {
