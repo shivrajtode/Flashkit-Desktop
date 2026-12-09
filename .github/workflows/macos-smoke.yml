@@ -37,7 +37,7 @@ jobs:
           go-version: '1.24'
 
       - name: Build macOS arm64
-        run: CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o FlashKit-macOS-arm64 .
+        run: CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o FlashKit-macOS-arm64
 
       - name: Install platform-tools (Mac location)
         shell: bash
@@ -76,15 +76,15 @@ jobs:
           cp shots-check.log shots/ 2>/dev/null || true
           ls -l shots/
 
-      - name: Real app screenshot (best effort)
+      - name: Real app screenshot (no Terminal popup?)
         continue-on-error: true
         shell: bash
         run: |
-          if pgrep -x Terminal >/dev/null; then echo "Terminal.app was already running before launch" > shots/terminal-check.txt; else echo "Terminal.app not running before launch" > shots/terminal-check.txt; fi
+          if pgrep -x Terminal >/dev/null; then echo "Terminal.app was already running before launch" > shots/terminal-check.txt; else echo "Terminal.app was NOT running before launch" > shots/terminal-check.txt; fi
           ./FlashKit-macOS-arm64 &
           APP_PID=$!
           sleep 8
-          if pgrep -x Terminal >/dev/null; then echo "TERMINAL BUG: Terminal.app appeared while the app ran" >> shots/terminal-check.txt; else echo "No Terminal window popped up while the app ran: OK" >> shots/terminal-check.txt; fi
+          if pgrep -x Terminal >/dev/null; then echo "TERMINAL BUG: Terminal.app opened during launch" >> shots/terminal-check.txt; else echo "No Terminal.app opened during launch" >> shots/terminal-check.txt; fi
           screencapture -x shots/real-app.png || true
           kill $APP_PID || true
 
@@ -96,22 +96,22 @@ jobs:
           TOKEN: ${{ github.token }}
           TEST: ${{ steps.test.outcome }}
           CHECK: ${{ steps.check.outcome }}
-        run: |          
-            mkdir -p shots
-            echo "test step: $TEST" > shots/status.txt
-            echo "function check step: $CHECK" >> shots/status.txt
-            SHORT=${GITHUB_SHA:0:7}
-            W=$(mktemp -d)
-            cp -r shots "$W/shots-new"
-            cd "$W"
-            git init -q
-            git config user.name "ci-bot"
-            git config user.email "ci-bot@users.noreply.github.com"
-            git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-            git fetch -q origin ci-shots || true
-            if git show-ref --verify -q refs/remotes/origin/ci-shots; then git checkout -q -b ci-shots origin/ci-shots; else git checkout -q -b ci-shots; fi
-            mkdir -p shots
-            cp -r shots-new/. shots/
-            git add -A
-            git commit -q -m "macOS screenshots for ${SHORT}" || echo "no changes to publish"
-            git push -q origin ci-shots
+        run: |
+          mkdir -p shots
+          echo "test step: $TEST" > shots/status.txt
+          echo "function check step: $CHECK" >> shots/status.txt
+          SHORT=${GITHUB_SHA:0:7}
+          W=$(mktemp -d)
+          cd "$W"
+          git init -q
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q origin ci-shots || true
+          if git show-ref --verify -q refs/remotes/origin/ci-shots; then git checkout -q -b ci-shots origin/ci-shots; else git checkout -q -b ci-shots; fi
+          mkdir -p shots
+          cp "$GITHUB_WORKSPACE"/shots/. shots/
+          rm -rf shots-new
+          git add -A
+          git commit -q -m "macOS screenshots for ${SHORT}" || echo "no changes to publish"
+          git push -q origin ci-shots
