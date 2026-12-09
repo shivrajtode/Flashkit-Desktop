@@ -1,0 +1,88 @@
+name: macos-smoke
+
+# Builds FlashKit Desktop on macOS, runs the tests, renders the UI
+# screenshots headless (Metal) and publishes them to the ci-shots
+# branch. Mirrors appbackup-android's smoke.yml: the test never fails
+# the run by itself — the screenshots and status are the result.
+# Triggered by changes to this file or the app code, or by hand.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/macos-smoke.yml"
+      - "internal/**"
+      - "go.mod"
+      - "go.sum"
+      - "third_party/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-smoke:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Build macOS arm64
+        run: CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o FlashKit-macOS-arm64 .
+
+      - name: Test + screenshots (headless)
+        id: test
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          go vet ./... 2>&1 | tee shots-test.log
+          FLASHKIT_HEADLESS_TEST=1 go test ./... 2>&1 | tee -a shots-test.log
+
+      - name: Collect screenshots
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p shots
+          cp docs/screenshots/*.png shots/ 2>/dev/null || true
+          cp shots-test.log shots/ 2>/dev/null || true
+          ls -l shots/
+
+      - name: Real app screenshot (best effort)
+        continue-on-error: true
+        shell: bash
+        run: |
+          ./FlashKit-macOS-arm64 &
+          APP_PID=$!
+          sleep 8
+          screencapture -x shots/real-app.png || true
+          kill $APP_PID || true
+
+      - name: Publish screenshots (branch ci-shots)
+        if: always()
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+          TEST: ${{ steps.test.outcome }}
+        run: |
+          mkdir -p shots
+          echo "test step: $TEST" > shots/status.txt
+          SHORT=${GITHUB_SHA:0:7}
+          W=$(mktemp -d)
+          cp -r shots "$W/shots"
+          cd "$W"
+          git init -q
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git checkout -q -b ci-shots
+          git add -A
+          git commit -q -m "macOS screenshots for ${SHORT}"
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push -q -f origin ci-shots
