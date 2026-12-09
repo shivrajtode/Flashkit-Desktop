@@ -79,8 +79,8 @@ if [ "assets/icon/flashkit.ico" -nt "resource_windows_386.syso" ] || [ "flashkit
 		echo "WARNING: icon/manifest/versioninfo is newer than resource_windows_386.syso but goversioninfo is not installed; the .exe will carry the old resources." >&2
 	fi
 fi
-echo "== Linux binary (test only) =="
-go build -o flashkit-linux .
+echo "== Linux binary (stripped, release) =="
+go build -trimpath -ldflags "-s -w" -o flashkit-linux .
 echo "== Windows .exe (universal 32-bit) =="
 CGO_ENABLED=0 GOOS=windows GOARCH=386 go build -trimpath -ldflags "-s -w -H windowsgui" -o FlashKit-Windows.exe .
 ls -la flashkit-linux FlashKit-Windows.exe

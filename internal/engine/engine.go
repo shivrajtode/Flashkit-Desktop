@@ -136,6 +136,12 @@ func platformToolsDirs() []string {
 		if v := os.Getenv("ProgramFiles"); v != "" {
 			dirs = append(dirs, filepath.Join(v, "Android", "platform-tools"))
 		}
+	case "darwin":
+		// macOS: Android Studio's default SDK is under ~/Library.
+		if home != "" {
+			dirs = append(dirs, filepath.Join(home, "Library", "Android", "sdk", "platform-tools"))
+			dirs = append(dirs, filepath.Join(home, "Android", "Sdk", "platform-tools"))
+		}
 	default: // linux (and other unix-likes)
 		if home != "" {
 			dirs = append(dirs, filepath.Join(home, "Android", "Sdk", "platform-tools"))
@@ -424,7 +430,7 @@ func runOutput(binary string, args []string, timeout time.Duration) (string, err
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...) //nolint:gosec // argv slice only, no shell
-	hideChildConsole(cmd) // Windows: no console window for the adb/fastboot child
+	hideChildConsole(cmd)                            // Windows: no console window for the adb/fastboot child
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return string(out), fmt.Errorf("command timed out after %s: %s %s", timeout, binary, strings.Join(args, " "))
