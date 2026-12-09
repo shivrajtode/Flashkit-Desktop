@@ -1,0 +1,27 @@
+name: Build macOS
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: Build macOS arm64 (Apple Silicon)
+        run: GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o FlashKit-macOS-arm64 .
+      - name: Build macOS amd64 (Intel)
+        run: GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o FlashKit-macOS-amd64 .
+      - name: Check binaries
+        run: ls -la FlashKit-macOS-arm64 FlashKit-macOS-amd64 && file FlashKit-macOS-arm64 FlashKit-macOS-amd64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FlashKit-macOS
+          path: |
+            FlashKit-macOS-arm64
+            FlashKit-macOS-amd64
