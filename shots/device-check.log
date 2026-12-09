@@ -1,1 +1,18 @@
-no device-check.log produced
+=== RUN   TestDeviceCheck
+    device_check_test.go:60: adb=/usr/local/lib/android/sdk/platform-tools/adb fastboot=/usr/local/lib/android/sdk/platform-tools/fastboot
+    device_check_test.go:84: device serial: emulator-5554
+    device_check_test.go:110: push/pull round-trip: OK
+    device_check_test.go:122: adb root: OK (adbd restarted as root)
+    device_check_test.go:127: by-name partitions: metadata
+        super
+        vbmeta
+        vda
+        vdd
+    device_check_test.go:140: pulled real vbmeta (1048576 bytes)
+    device_check_test.go:147: partition read OK (vbmeta); the flash write needs a real phone — emulator has no fastboot
+    device_check_test.go:154: reboot to recovery: command status=Cancelled (reboot may still have been issued), lines=[$ /usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 reboot recovery Error: timed out after 3m0s]
+    device_check_test.go:154: device never entered state "recovery" after reboot to recovery
+--- FAIL: TestDeviceCheck (361.96s)
+FAIL
+FAIL	flashkit-desktop/internal/engine	361.965s
+FAIL
