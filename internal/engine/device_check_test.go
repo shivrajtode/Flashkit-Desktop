@@ -12,6 +12,11 @@ package engine
 //     (pulled from the device first, so the exact bytes go back),
 //     then fastboot reboot and the device comes back to adb.
 //     That is a real flash, end to end — not a dry run.
+//     The emulator's boot partition is A/B (boot_a/boot_b), so the
+//     test discovers the by-name layout first. If the device never
+//     shows in bootloader fastboot, it falls back to userspace
+//     fastbootd (`adb reboot fastboot`), which the emulator's
+//     recovery supports and which also accepts `fastboot flash`.
 // If pulling the boot image fails, the flash still runs with a
 // small scratch file and only the flash command's success is
 // checked (the emulator is disposable; the reboot check is skipped
@@ -105,12 +110,24 @@ func TestDeviceCheck(t *testing.T) {
 	t.Log("push/pull round-trip: OK")
 
 	// 2. Pull the emulator's own boot image, to flash it back.
+	// The emulator is A/B, so the boot partition is boot_a/boot_b
+	// (a plain "boot" by-name entry may not exist at all).
+	byName, _ := runOutput(adb, []string{"-s", serial, "shell", "ls", "/dev/block/by-name/"}, 15*time.Second)
+	t.Logf("by-name partitions: %s", strings.TrimSpace(byName))
 	bootImg := filepath.Join(dir, "boot.img")
 	roundTrip := false
-	if _, err := runOutput(adb, []string{"-s", serial, "pull", "/dev/block/by-name/boot", bootImg}, 120*time.Second); err == nil {
+	for _, cand := range []string{"boot_a", "boot_b", "boot"} {
+		if !strings.Contains(byName, cand) {
+			continue
+		}
+		if _, err := runOutput(adb, []string{"-s", serial, "pull", "/dev/block/by-name/" + cand, bootImg}, 120*time.Second); err != nil {
+			t.Logf("pull %s failed: %v", cand, err)
+			continue
+		}
 		if fi, err := os.Stat(bootImg); err == nil && fi.Size() > 1024*1024 {
 			roundTrip = true
-			t.Logf("pulled real boot.img (%d bytes)", fi.Size())
+			t.Logf("pulled real %s (%d bytes)", cand, fi.Size())
+			break
 		}
 	}
 	if !roundTrip {
@@ -124,16 +141,20 @@ func TestDeviceCheck(t *testing.T) {
 	}
 
 	// 3. Reboot to bootloader, fastboot must see the device.
+	// Log both adb and fastboot listings while waiting, so the log
+	// shows what the emulator actually did (stayed in bootloader,
+	// rebooted back to Android, or vanished).
 	runJob(t, e, "adb", serial, []string{"reboot", "bootloader"}, "reboot to bootloader", 60*time.Second)
-	fbDeadline := time.Now().Add(120 * time.Second)
-	for time.Now().Before(fbDeadline) {
-		if e.isFastbootDevice(serial) {
-			break
-		}
-		time.Sleep(5 * time.Second)
+	inFastboot := waitForFastboot(t, e, adb, fb, serial, 180*time.Second)
+	if !inFastboot && e.GetState(serial) == "device" {
+		// The emulator came back to Android instead of staying in
+		// the bootloader: try userspace fastboot (fastbootd).
+		t.Log("device came back to adb instead of fastboot; trying fastbootd")
+		runJob(t, e, "adb", serial, []string{"reboot", "fastboot"}, "reboot to fastbootd", 60*time.Second)
+		inFastboot = waitForFastboot(t, e, adb, fb, serial, 180*time.Second)
 	}
-	if !e.isFastbootDevice(serial) {
-		t.Fatal("device never appeared in fastboot mode")
+	if !inFastboot {
+		t.Fatal("device never appeared in fastboot mode (bootloader or fastbootd)")
 	}
 	t.Log("fastboot sees the device: OK")
 	fbOut, err := runOutput(fb, []string{"-s", serial, "getvar", "product"}, 15*time.Second)
@@ -161,4 +182,23 @@ func TestDeviceCheck(t *testing.T) {
 		t.Fatal("device did not come back to adb after the flash + reboot")
 	}
 	t.Log("device back on adb after flash + reboot: FLASH WORKS")
+}
+
+// waitForFastboot polls `fastboot devices` until serial shows up,
+// logging the adb/fastboot listings as it goes so a failure shows
+// what the emulator actually did.
+func waitForFastboot(t *testing.T, e *Engine, adb, fb, serial string, timeout time.Duration) bool {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if e.isFastbootDevice(serial) {
+			t.Log("fastboot sees the device: OK")
+			return true
+		}
+		adbOut, _ := runOutput(adb, []string{"devices"}, 10*time.Second)
+		fbOut, _ := runOutput(fb, []string{"devices"}, 10*time.Second)
+		t.Logf("waiting for fastboot: adb devices=%q fastboot devices=%q", strings.TrimSpace(adbOut), strings.TrimSpace(fbOut))
+		time.Sleep(10 * time.Second)
+	}
+	return e.isFastbootDevice(serial)
 }
