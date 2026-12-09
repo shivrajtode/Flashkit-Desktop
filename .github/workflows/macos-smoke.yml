@@ -89,13 +89,14 @@ jobs:
           kill $APP_PID || true
 
       - name: Publish screenshots (branch ci-shots)
+        id: publish
         if: always()
         shell: bash
         env:
           TOKEN: ${{ github.token }}
           TEST: ${{ steps.test.outcome }}
           CHECK: ${{ steps.check.outcome }}
-          run: |          
+        run: |          
             mkdir -p shots
             echo "test step: $TEST" > shots/status.txt
             echo "function check step: $CHECK" >> shots/status.txt
