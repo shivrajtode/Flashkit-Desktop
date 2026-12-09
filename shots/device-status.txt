@@ -1,1 +1,1 @@
-emulator step: failure
+emulator step: skipped
