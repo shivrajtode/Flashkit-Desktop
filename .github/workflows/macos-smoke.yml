@@ -110,7 +110,7 @@ jobs:
           git fetch -q origin ci-shots || true
           if git show-ref --verify -q refs/remotes/origin/ci-shots; then git checkout -q -b ci-shots origin/ci-shots; else git checkout -q -b ci-shots; fi
           mkdir -p shots
-          cp "$GITHUB_WORKSPACE"/shots/. shots/
+          cp -r "$GITHUB_WORKSPACE"/shots/. shots/
           rm -rf shots-new
           git add -A
           git commit -q -m "macOS screenshots for ${SHORT}" || echo "no changes to publish"
