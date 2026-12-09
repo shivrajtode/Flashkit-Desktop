@@ -1,20 +1,30 @@
 package ui
 
 import (
+	"runtime"
 	"testing"
 )
 
 func TestOpenURLCommand(t *testing.T) {
-	// Linux test host: the opener is xdg-open.
+	// The opener is per-OS: xdg-open on Linux, open on macOS,
+	// rundll32 on Windows. The app code already does this; the
+	// test must expect the same one or it fails off Linux.
+	want := "xdg-open"
+	switch runtime.GOOS {
+	case "darwin":
+		want = "open"
+	case "windows":
+		want = "rundll32"
+	}
 	cmd, err := openURLCommand("https://github.com/shivrajtode")
 	if err != nil {
 		t.Fatalf("openURLCommand: %v", err)
 	}
-	if cmd.Args[0] != "xdg-open" {
-		t.Errorf("opener = %q, want xdg-open", cmd.Args[0])
+	if cmd.Args[0] != want {
+		t.Errorf("opener = %q, want %s", cmd.Args[0], want)
 	}
 	if len(cmd.Args) != 2 || cmd.Args[1] != "https://github.com/shivrajtode" {
-		t.Errorf("args = %v, want [xdg-open <url>]", cmd.Args)
+		t.Errorf("args = %v, want [%s <url>]", cmd.Args, want)
 	}
 	for _, u := range []string{"file:///etc/passwd", "javascript:alert(1)", "", "ftp://example.com/x"} {
 		if _, err := openURLCommand(u); err == nil {

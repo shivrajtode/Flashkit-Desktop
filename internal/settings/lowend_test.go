@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -43,7 +44,17 @@ func TestLowRAMMatchesMeminfo(t *testing.T) {
 // low-RAM default; a saved file must round-trip LowEnd.
 func TestLoadFirstRunAndLowEndRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	// Point the config home at the temp dir. On Linux that is
+	// XDG_CONFIG_HOME; on macOS os.UserConfigDir ignores
+	// XDG_CONFIG_HOME and uses $HOME/Library/Application Support,
+	// so point HOME there instead.
+	wantFile := filepath.Join(dir, "flashkit", "settings.json")
+	if runtime.GOOS == "darwin" {
+		t.Setenv("HOME", dir)
+		wantFile = filepath.Join(dir, "Library", "Application Support", "flashkit", "settings.json")
+	} else {
+		t.Setenv("XDG_CONFIG_HOME", dir)
+	}
 	s := Load()
 	if s == nil {
 		t.Fatal("Load returned nil on first run")
@@ -64,7 +75,7 @@ func TestLoadFirstRunAndLowEndRoundTrip(t *testing.T) {
 		t.Fatalf("settings file not written at %s: %v", p, err)
 	}
 	// Sanity: the saved JSON names the field low_end.
-	data, err := os.ReadFile(filepath.Join(dir, "flashkit", "settings.json"))
+	data, err := os.ReadFile(wantFile)
 	if err != nil {
 		t.Fatal(err)
 	}
