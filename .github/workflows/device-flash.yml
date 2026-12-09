@@ -66,7 +66,6 @@ jobs:
           cp device-check.log shots/ 2>/dev/null || echo "no device-check.log produced" > shots/device-check.log
           SHORT=${GITHUB_SHA:0:7}
           W=$(mktemp -d)
-          cp -r shots "$W/shots-new"
           cd "$W"
           git init -q
           git config user.name "ci-bot"
@@ -75,7 +74,8 @@ jobs:
           git fetch -q origin ci-shots || true
           if git show-ref --verify -q refs/remotes/origin/ci-shots; then git checkout -q -b ci-shots origin/ci-shots; else git checkout -q -b ci-shots; fi
           mkdir -p shots
-          cp -r shots-new/. shots/
+          cp "$GITHUB_WORKSPACE"/shots/. shots/
+          rm -rf shots-new
           git add -A
           git commit -q -m "device flash check for ${SHORT}" || echo "no changes to publish"
           git push -q origin ci-shots
