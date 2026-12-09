@@ -1,1 +1,31 @@
-no device-check.log produced
+=== RUN   TestDeviceCheck
+    device_check_test.go:61: adb=/usr/local/lib/android/sdk/platform-tools/adb fastboot=/usr/local/lib/android/sdk/platform-tools/fastboot
+    device_check_test.go:85: device serial: emulator-5554
+    device_check_test.go:111: push/pull round-trip: OK
+    device_check_test.go:125: adb root not available: exit status 1
+    device_check_test.go:128: by-name partitions: adb: device offline
+    device_check_test.go:146: WARNING: could not pull any partition image
+    device_check_test.go:158: reboot to sideload: command status=Failed (reboot may still have been issued), lines=[Error: no adb device found (serial emulator-5554, state unknown): connect the target and try again]
+    device_check_test.go:158: waiting for "sideload": current state="unknown"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: waiting for "sideload": current state="device"
+    device_check_test.go:158: device never entered state "sideload" after reboot to sideload (last state="device")
+--- FAIL: TestDeviceCheck (180.48s)
+FAIL
+FAIL	flashkit-desktop/internal/engine	180.487s
+FAIL
