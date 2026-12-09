@@ -53,7 +53,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-snapshot -no-snapshot-save -no-audio -fastboot 5554
+          emulator-options: -no-snapshot -no-snapshot-save -no-audio
           script: |
             set -o pipefail
             FLASHKIT_DEVICE_CHECK=1 go test ./internal/engine/ -run TestDeviceCheck -v -timeout 25m 2>&1 | tee device-check.log
