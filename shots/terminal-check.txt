@@ -1,2 +1,2 @@
-Terminal.app not running before launch
-No Terminal window popped up while the app ran: OK
+Terminal.app was NOT running before launch
+No Terminal.app opened during launch
