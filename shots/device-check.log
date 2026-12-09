@@ -1,0 +1,5 @@
+=== RUN   TestDeviceCheck
+    device_check_test.go:55: adb=/usr/local/lib/android/sdk/platform-tools/adb fastboot=/usr/local/lib/android/sdk/platform-tools/fastboot
+    device_check_test.go:79: device serial: emulator-5554
+    device_check_test.go:105: push/pull round-trip: OK
+    device_check_test.go:123: WARNING: could not pull the real boot image; flashing a scratch image instead
