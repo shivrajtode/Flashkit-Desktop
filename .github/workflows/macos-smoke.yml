@@ -1,9 +1,11 @@
 name: macos-smoke
 
-# Builds FlashKit Desktop on macOS, runs the tests, renders the UI
-# screenshots headless (Metal) and publishes them to the ci-shots
-# branch. Mirrors appbackup-android's smoke.yml: the test never fails
-# the run by itself — the screenshots and status are the result.
+# Builds FlashKit Desktop on macOS, runs the tests, checks the Mac
+# functions (Storage listing, adb/fastboot, no Terminal popup),
+# renders the UI screenshots headless (Metal) and publishes them to
+# the ci-shots branch. Mirrors appbackup-android's smoke.yml: the
+# checks never fail the run by themselves — the screenshots, logs
+# and status are the result.
 # Triggered by changes to this file or the app code, or by hand.
 on:
   push:
@@ -37,6 +39,24 @@ jobs:
       - name: Build macOS arm64
         run: CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o FlashKit-macOS-arm64 .
 
+      - name: Install platform-tools (Mac location)
+        shell: bash
+        run: |
+          mkdir -p ~/Library/Android/sdk
+          curl -sL -o /tmp/platform-tools-latest-darwin.zip https://dl.google.com/android/repository/platform-tools-latest-darwin.zip
+          unzip -q -o /tmp/platform-tools-latest-darwin.zip -d ~/Library/Android/sdk
+          chmod +x ~/Library/Android/sdk/platform-tools/adb ~/Library/Android/sdk/platform-tools/fastboot
+          ~/Library/Android/sdk/platform-tools/adb version
+
+      - name: Mac function check (Storage, adb/fastboot, Console)
+        id: check
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          echo "=== Mac function check ===" | tee shots-check.log
+          FLASHKIT_MAC_CHECK=1 go test ./internal/engine/ ./internal/ui/ -run 'TestMacCheck' -v 2>&1 | tee -a shots-check.log
+
       - name: Test + screenshots (headless)
         id: test
         continue-on-error: true
@@ -53,15 +73,18 @@ jobs:
           mkdir -p shots
           cp docs/screenshots/*.png shots/ 2>/dev/null || true
           cp shots-test.log shots/ 2>/dev/null || true
+          cp shots-check.log shots/ 2>/dev/null || true
           ls -l shots/
 
       - name: Real app screenshot (best effort)
         continue-on-error: true
         shell: bash
         run: |
+          if pgrep -x Terminal >/dev/null; then echo "Terminal.app was already running before launch" > shots/terminal-check.txt; else echo "Terminal.app not running before launch" > shots/terminal-check.txt; fi
           ./FlashKit-macOS-arm64 &
           APP_PID=$!
           sleep 8
+          if pgrep -x Terminal >/dev/null; then echo "TERMINAL BUG: Terminal.app appeared while the app ran" >> shots/terminal-check.txt; else echo "No Terminal window popped up while the app ran: OK" >> shots/terminal-check.txt; fi
           screencapture -x shots/real-app.png || true
           kill $APP_PID || true
 
@@ -71,9 +94,11 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
           TEST: ${{ steps.test.outcome }}
+          CHECK: ${{ steps.check.outcome }}
         run: |
           mkdir -p shots
           echo "test step: $TEST" > shots/status.txt
+          echo "function check step: $CHECK" >> shots/status.txt
           SHORT=${GITHUB_SHA:0:7}
           W=$(mktemp -d)
           cp -r shots "$W/shots"
