@@ -97,6 +97,27 @@ If FlashKit saved you time, you can support its development from **Settings → 
 - Developer: **Shivraj Tode** — [GitHub](https://github.com/shivrajtode) · Telegram: [Updates](https://t.me/shivrajtode) · [Discussion](https://t.me/shivrajtodechat) · [Profile](https://t.me/Shivraj_editx)
 - Built with [Go](https://go.dev) + [Gio](https://gioui.org) (vendored, see `third_party/gioui.org/PATCHES.md`)
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
+
+Team roles:
+
+- Authors: [Shivraj Tode](https://github.com/shivrajtode)
+- Reviewers: [Shivraj Tode](https://github.com/shivrajtode)
+- Approvers: [Shivraj Tode](https://github.com/shivrajtode)
+
+Privacy: FlashKit Desktop does not collect telemetry or transfer user
+data to any server. Network access happens only when the user asks for
+it: downloading Android platform-tools from Google (after confirmation),
+and fetching the developer avatar and support QR image from GitHub when
+the About / Buy Me a Coffee dialogs open. If the Windows driver repair
+is used, it installs the standard signed Android USB driver package
+included with FlashKit, only after confirmation and a Windows
+administrator prompt. Device operations run locally over USB through
+adb/fastboot.
+
 <div align="center">
 
 <a href="https://t.me/Shivraj_editx"><img src="https://t.me/i/userpic/320/Shivraj_editx.jpg" width="105" height="105" alt="@Shivraj_editx on Telegram: the live profile picture"></a>&nbsp;<a href="https://t.me/Shivraj_editx"><img src="assets/brand/author-card.svg" alt="Made by @Shivraj_editx on Telegram, creator of FlashKit Desktop" width="420" height="105"></a>
