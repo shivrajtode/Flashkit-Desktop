@@ -29,7 +29,7 @@
     device_check_test.go:167: waiting for "sideload": current state="device"
     device_check_test.go:167: waiting for "sideload": current state="device"
     device_check_test.go:167: device never entered state "sideload" after reboot to sideload (last state="device")
---- FAIL: TestDeviceCheck (242.06s)
+--- FAIL: TestDeviceCheck (242.40s)
 FAIL
-FAIL	flashkit-desktop/internal/engine	242.065s
+FAIL	flashkit-desktop/internal/engine	242.403s
 FAIL
