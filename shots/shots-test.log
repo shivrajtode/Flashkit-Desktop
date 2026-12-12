@@ -1,4 +1,5 @@
 ?   	flashkit-desktop	[no test files]
-ok  	flashkit-desktop/internal/engine	7.927s
-ok  	flashkit-desktop/internal/settings	0.016s
-ok  	flashkit-desktop/internal/ui	4.082s
+ok  	flashkit-desktop/internal/driverfix	0.008s
+ok  	flashkit-desktop/internal/engine	16.509s
+ok  	flashkit-desktop/internal/settings	0.020s
+ok  	flashkit-desktop/internal/ui	3.452s
