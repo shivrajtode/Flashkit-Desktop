@@ -47,7 +47,7 @@ func OffersDisableVerity(partition string) bool {
 // requireAdb returns an error when adb is missing.
 func (e *Engine) requireAdb() error {
 	if e.AdbBinary() == "" {
-		return fmt.Errorf("adb not found: install Android platform-tools or set the tools directory in settings")
+		return missingToolError("adb")
 	}
 	return nil
 }
@@ -55,7 +55,7 @@ func (e *Engine) requireAdb() error {
 // requireFastboot returns an error when fastboot is missing.
 func (e *Engine) requireFastboot() error {
 	if e.FastbootBinary() == "" {
-		return fmt.Errorf("fastboot not found: install Android platform-tools or set the tools directory in settings")
+		return missingToolError("fastboot")
 	}
 	return nil
 }
@@ -147,10 +147,12 @@ func (e *Engine) Sideload(serial, zipPath string) *Job {
 		// Reboot & send (below).
 	case "recovery":
 		return failedJob(title, "device is in recovery, not sideload: run 'adb reboot sideload' on the target first, then try again")
-	case "offline", "unauthorized":
-		return failedJob(title, "device %s is %s: fix the connection first", serial, state)
+	case "bootloader", "fastbootd":
+		return failedJob(title, "device is in fastboot mode, not sideload: reboot to recovery, start ADB sideload there, then try again")
+	case "offline", "unauthorized", "no-permissions":
+		return failedJob(title, "device %s is %s: %s", serial, state, connectionHint(state))
 	default:
-		return failedJob(title, "no adb device found (serial %s, state %s): connect the target and try again", serial, state)
+		return failedJob(title, "no device found (serial %s, state %s): connect the target with USB debugging on or in sideload mode, then try again", serial, state)
 	}
 
 	return e.runSteps(title, 3750*time.Second, func(j *Job, ctx context.Context) error {
@@ -161,9 +163,14 @@ func (e *Engine) Sideload(serial, zipPath string) *Job {
 				return err
 			}
 			j.Append("Waiting for sideload mode (up to 120s)…")
-			if !e.waitForAdbState(ctx, serial, "sideload", 120*time.Second) {
+			if ok, state := e.waitForSideloadState(ctx, serial, 120*time.Second); !ok {
 				if ctx.Err() != nil {
 					return ctx.Err() // cancelled: runSteps marks it Cancelled
+				}
+				if state == "offline" || state == "unauthorized" {
+					hint := connectionHintFor(state, "sideload")
+					j.Append(fmt.Sprintf("Error: device is %s in sideload mode and not answering: %s", state, hint))
+					return fmt.Errorf("device is %s in sideload mode: %s", state, hint)
 				}
 				j.Append(fmt.Sprintf("Error: device did not enter sideload mode (state is %q)", e.GetState(serial)))
 				return fmt.Errorf("device did not enter sideload mode")
@@ -254,6 +261,9 @@ func (e *Engine) InstallAPK(serial, apkPath string, reinstall, downgrade, grant 
 		return j
 	}
 	if state := e.GetState(serial); state != "device" {
+		if hint := connectionHint(state); hint != "" {
+			return failedJob(title, "device %s is %s: %s", serial, state, hint)
+		}
 		return failedJob(title, "device %s is not booted (state %q): APK install needs a booted device", serial, state)
 	}
 	args := []string{"install"}
@@ -311,8 +321,15 @@ func (e *Engine) Reboot(serial, target string) *Job {
 	if j := failIf(title, e.requireAdb()); j != nil {
 		return j
 	}
-	if state := e.GetState(serial); state == "unknown" || state == "offline" || state == "unauthorized" {
-		return failedJob(title, "no adb device found (serial %s, state %s): connect the target and try again", serial, state)
+	if state := e.GetState(serial); state == "unknown" || state == "offline" || state == "unauthorized" || state == "no-permissions" {
+		if hint := connectionHint(state); hint != "" {
+			return failedJob(title, "device %s is %s: %s", serial, state, hint)
+		}
+		// Transport-neutral: the phone may be in fastboot
+		// (adb cannot see it there) or simply unplugged —
+		// blaming adb sent a fastboot user hunting the
+		// wrong fix (2026-12-12).
+		return failedJob(title, "device %s not found (state %s): connect the target in fastboot mode or with USB debugging on, then try again", serial, state)
 	}
 	var args []string
 	switch target {
@@ -362,18 +379,43 @@ func (e *Engine) GSIFlash(serial, vbmetaPath, imagePath string, clean bool, imag
 	if !e.isFastbootDevice(serial) {
 		return failedJob(title, "device %s is not in fastboot mode (state %q): reboot to the bootloader first — if the phone IS in fastboot mode but still not listed, this PC is missing the fastboot driver (install the Android Bootloader Interface driver, then try again)", serial, e.GetState(serial))
 	}
+	// A '?'-serial phone can only be aimed at when it is the
+	// lone fastboot device; refuse up front instead of failing
+	// (or worse, flashing another phone) mid-chain.
+	if _, err := e.fastbootCommandArgs(serial, "flash"); err != nil {
+		return failedJob(title, "%v", err)
+	}
 
 	partition := imageKind // "system" or "super"
 	return e.runSteps(title, 3600*time.Second, func(j *Job, ctx context.Context) error {
 		fb := e.FastbootBinary()
+		// Every fastboot step re-resolves its serial args, so a
+		// '?'-serial never reaches -s and a second phone plugged
+		// in mid-chain blocks the next step instead of receiving it.
+		fbStep := func(timeout time.Duration, args ...string) error {
+			full, err := e.fastbootCommandArgs(serial, args...)
+			if err != nil {
+				j.Append("Error: " + err.Error())
+				return err
+			}
+			return j.step(ctx, fb, timeout, full...)
+		}
+		fbRun := func(args ...string) error {
+			full, err := e.fastbootCommandArgs(serial, args...)
+			if err != nil {
+				return err
+			}
+			_, err = j.runCmd(ctx, fb, full...)
+			return err
+		}
 
 		j.Append("Stage 1/3: Flash vbmeta")
-		if err := j.step(ctx, fb, 600*time.Second, "-s", serial, "flash", "vbmeta", vbmetaPath); err != nil {
+		if err := fbStep(600*time.Second, "flash", "vbmeta", vbmetaPath); err != nil {
 			return err
 		}
 
 		j.Append("Stage 2/3: Reboot to fastbootd")
-		if err := j.step(ctx, fb, 600*time.Second, "-s", serial, "reboot", "fastboot"); err != nil {
+		if err := fbStep(600*time.Second, "reboot", "fastboot"); err != nil {
 			return err
 		}
 		j.Append("Waiting for fastbootd (up to 120s)…")
@@ -388,17 +430,17 @@ func (e *Engine) GSIFlash(serial, vbmetaPath, imagePath string, clean bool, imag
 		if clean {
 			j.Append("Stage 3/3: Clean flash — erase system + product, flash system")
 			// Erase failures are ignored: the partitions may not exist.
-			_, _ = j.runCmd(ctx, fb, "-s", serial, "erase", "system")
-			_, _ = j.runCmd(ctx, fb, "-s", serial, "erase", "product")
-			if err := j.step(ctx, fb, 1800*time.Second, "-s", serial, "flash", "system", imagePath); err != nil {
+			_ = fbRun("erase", "system")
+			_ = fbRun("erase", "product")
+			if err := fbStep(1800*time.Second, "flash", "system", imagePath); err != nil {
 				return err
 			}
 			// Best-effort: grow the logical partition to fill the super partition.
-			_, _ = j.runCmd(ctx, fb, "-s", serial, "resize-logical-partition", "system", "0")
+			_ = fbRun("resize-logical-partition", "system", "0")
 			j.Append("GSI clean flash finished. Reboot to recovery from the fastbootd menu, or use Reboot → System.")
 		} else {
 			j.Append(fmt.Sprintf("Stage 3/3: Dirty flash — flash %s", partition))
-			if err := j.step(ctx, fb, 1800*time.Second, "-s", serial, "flash", partition, imagePath); err != nil {
+			if err := fbStep(1800*time.Second, "flash", partition, imagePath); err != nil {
 				return err
 			}
 			j.Append("GSI dirty flash finished. Reboot to system when ready.")
@@ -437,6 +479,9 @@ func (e *Engine) RecoveryFix(serial string) *Job {
 	case "recovery", "device":
 		// Good: adb shell works in both.
 	default:
+		if hint := connectionHint(state); hint != "" {
+			return failedJob(title, "device %s is %s: %s", serial, state, hint)
+		}
 		return failedJob(title, "device %s is not in recovery (state %q): boot into recovery first", serial, state)
 	}
 	return e.runSteps(title, 300*time.Second, func(j *Job, ctx context.Context) error {
@@ -455,8 +500,12 @@ func (e *Engine) RecoveryFix(serial string) *Job {
 
 // ---- Repair tools ----
 
-// RepairTools restarts the adb server and re-probes: `adb kill-server`
-// + `adb start-server` + `adb devices`. No device needs to be attached.
+// RepairTools first asks adb to reconnect offline transports
+// (`adb reconnect offline`, which often revives a bound-but-
+// silent sideload interface without a server restart), then
+// restarts the adb server and re-probes: `adb kill-server` +
+// `adb start-server` + `adb devices`. No device needs to be
+// attached.
 func (e *Engine) RepairTools() *Job {
 	const title = "Repair adb/fastboot"
 	if j := failIf(title, e.requireAdb()); j != nil {
@@ -464,6 +513,10 @@ func (e *Engine) RepairTools() *Job {
 	}
 	return e.runSteps(title, 120*time.Second, func(j *Job, ctx context.Context) error {
 		adb := e.AdbBinary()
+		// Reconnect offline transports first; failure (nothing
+		// offline, older adb) is not fatal.
+		j.Append("Reconnecting offline devices…")
+		_, _ = j.runCmd(ctx, adb, "reconnect", "offline")
 		// kill-server failing (no server running) is not fatal.
 		_, _ = j.runCmd(ctx, adb, "kill-server")
 		if err := j.step(ctx, adb, 60*time.Second, "start-server"); err != nil {
@@ -472,7 +525,7 @@ func (e *Engine) RepairTools() *Job {
 		if err := j.step(ctx, adb, 30*time.Second, "devices"); err != nil {
 			return err
 		}
-		j.Append("adb server restarted. Check the device list — accept the RSA prompt on the target if it shows as unauthorized.")
+		j.Append("adb server restarted. Check the device list. If a booted phone shows as unauthorized, unlock it and tap Allow; recovery/sideload has no Allow prompt, so replug and try a USB 2.0 port there.")
 		return nil
 	})
 }

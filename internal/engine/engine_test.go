@@ -352,8 +352,9 @@ func TestParseAdbDevicesSkipsDaemonLines(t *testing.T) {
 func TestDevicesWithoutAdb(t *testing.T) {
 	t.Setenv("PATH", t.TempDir()) // empty PATH: no adb anywhere
 	e := New()
-	if _, err := e.Devices(); err == nil || !strings.Contains(err.Error(), "adb not found") {
-		t.Errorf("Devices() without adb: err = %v, want an 'adb not found' error", err)
+	if _, err := e.Devices(); err == nil || !strings.Contains(err.Error(), "not found") ||
+		!strings.Contains(err.Error(), "Download platform-tools") {
+		t.Errorf("Devices() without adb: err = %v, want a missing-tool error naming the Settings fix", err)
 	}
 	if st := e.GetState("ABC123"); st != "unknown" {
 		t.Errorf("GetState without adb = %q, want unknown", st)
@@ -396,7 +397,7 @@ func TestJobCancel(t *testing.T) {
 }
 
 func TestVersion(t *testing.T) {
-	if Version != "v1.2.1" {
-		t.Errorf("Version = %q, want v1.2.1", Version)
+	if Version != "v1.3.0" {
+		t.Errorf("Version = %q, want v1.3.0", Version)
 	}
 }

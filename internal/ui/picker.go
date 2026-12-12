@@ -26,17 +26,17 @@ type PickerOptions struct {
 }
 
 type pickerState struct {
-	opts         PickerOptions
-	path         string
-	entries      []os.DirEntry
-	err          string
-	selected     int
-	list         widget.List
-	rowClicks    []*widget.Clickable
-	upBtn        GlassButton
+	opts          PickerOptions
+	path          string
+	entries       []os.DirEntry
+	err           string
+	selected      int
+	list          widget.List
+	rowClicks     []*widget.Clickable
+	upBtn         GlassButton
 	lastClick     time.Time
 	lastClickName string
-	loadedPath   string
+	loadedPath    string
 }
 
 func (p *pickerState) refresh() {

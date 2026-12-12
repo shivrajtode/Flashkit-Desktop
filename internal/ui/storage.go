@@ -17,19 +17,19 @@ import (
 )
 
 type storageState struct {
-	list         widget.List
-	path         string
-	entries      []os.DirEntry
-	err          string
-	loaded       bool // a listing has returned at least once
-	selected     int
-	rowClicks    []*widget.Clickable
-	lastClick    time.Time
+	list          widget.List
+	path          string
+	entries       []os.DirEntry
+	err           string
+	loaded        bool // a listing has returned at least once
+	selected      int
+	rowClicks     []*widget.Clickable
+	lastClick     time.Time
 	lastClickPath string // name of the row last clicked (not its index)
-	upBtn        GlassButton
-	homeBtn      GlassButton
-	refreshBtn   GlassButton
-	pushBtn      GlassButton
+	upBtn         GlassButton
+	homeBtn       GlassButton
+	refreshBtn    GlassButton
+	pushBtn       GlassButton
 }
 
 func newStorageState(lastDir string) storageState {

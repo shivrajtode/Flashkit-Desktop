@@ -213,7 +213,7 @@ func (j *Job) runCmdMode(ctx context.Context, binary string, stopAt100 bool, arg
 	procCtx, procCancel := context.WithCancel(ctx)
 	defer procCancel()
 	cmd := exec.CommandContext(procCtx, binary, args...) //nolint:gosec // argv slice only, no shell
-	hideChildConsole(cmd) // Windows: no console window for the adb/fastboot child
+	hideChildConsole(cmd)                                // Windows: no console window for the adb/fastboot child
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return -1, err
@@ -308,7 +308,9 @@ func (e *Engine) runSteps(title string, timeout time.Duration, fn func(j *Job, c
 // Run starts an adb or fastboot child process and streams its output
 // line-by-line into the returned Job's log. tool is "adb" or
 // "fastboot" (or a literal binary path); serial, when non-empty, is
-// passed as "-s <serial>". args is an argv slice — never a shell
+// passed as "-s <serial>" — except a fastboot '?'-serial, which is
+// never passed to -s (fastboot would wait for it forever; see
+// fastboot_serial.go). args is an argv slice — never a shell
 // string. The process is killed on Cancel or when timeout elapses
 // (timeout <= 0 means DefaultJobTimeout). A missing tool binary
 // produces a failed Job with a clear message, never a panic.
@@ -321,13 +323,28 @@ func (e *Engine) runSteps(title string, timeout time.Duration, fn func(j *Job, c
 func (e *Engine) Run(tool, serial string, args []string, title string, timeout time.Duration) *Job {
 	binary := e.toolBinary(tool)
 	if binary == "" {
-		return failedJob(title, "%s not found: install Android platform-tools or set the tools directory in settings", tool)
+		return failedJob(title, "%s", missingToolError(tool))
 	}
-	fullArgs := make([]string, 0, len(args)+2)
-	if serial != "" {
-		fullArgs = append(fullArgs, "-s", serial)
+	var fullArgs []string
+	if strings.EqualFold(tool, "fastboot") ||
+		(!strings.EqualFold(tool, "adb") && binary == e.FastbootBinary()) {
+		// Central fastboot serial handling: a '?'-serial omits
+		// -s for a lone phone and blocks when another fastboot
+		// phone is attached, so no caller can hang fastboot on
+		// "< waiting for ???????????? >" or aim at the wrong
+		// phone. adb keeps plain "-s <serial>" (real serials).
+		var err error
+		fullArgs, err = e.fastbootCommandArgs(serial, args...)
+		if err != nil {
+			return failedJob(title, "%v", err)
+		}
+	} else {
+		fullArgs = make([]string, 0, len(args)+2)
+		if serial != "" {
+			fullArgs = append(fullArgs, "-s", serial)
+		}
+		fullArgs = append(fullArgs, args...)
 	}
-	fullArgs = append(fullArgs, args...)
 	return e.runSteps(title, timeout, func(j *Job, ctx context.Context) error {
 		code, err := j.runCmd(ctx, binary, fullArgs...)
 		if err != nil {

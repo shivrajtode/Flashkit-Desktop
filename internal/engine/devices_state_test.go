@@ -59,16 +59,19 @@ func TestGetStatePrefersAdbDevicesOverGetState(t *testing.T) {
 	}
 }
 
-// When the serial is not in `adb devices` at all, GetState falls
-// back to `adb get-state` as before.
-func TestGetStateFallsBackToGetState(t *testing.T) {
+// When the serial is not in a successful `adb devices` list, the
+// device is not reachable over adb: GetState reports unknown and
+// does not ask get-state, which lagged behind the list on a real
+// PC. get-state is only the fallback when the list itself fails
+// (see TestGetStateFallsBackWhenListFails).
+func TestGetStateAbsentFromListIsUnknown(t *testing.T) {
 	fakeAdbState(t,
 		"List of devices attached\n\n",
 		"device\n",
 		"")
 	e := New()
-	if st := e.GetState("ABC123"); st != "device" {
-		t.Errorf("GetState(ABC123) = %q, want device", st)
+	if st := e.GetState("ABC123"); st != "unknown" {
+		t.Errorf("GetState(ABC123) = %q, want unknown", st)
 	}
 }
 

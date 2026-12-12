@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"image"
 	"path/filepath"
 	"sync/atomic"
@@ -63,6 +64,40 @@ type App struct {
 	devCh      chan devResult
 	refreshing atomic.Bool // set while a Devices() call is in flight; atomic because the auto-poll ticker (loop) and the UI goroutine both touch it
 	selected   int         // index into devices, -1 = none
+	// selectedSerial is the serial the selection belongs to. The
+	// list is rebuilt every poll and its order can change (a
+	// second phone plugged in, one unplugged), so selection must
+	// follow the serial, never the index alone — an index-only
+	// selection silently retargets Flash/Erase at whichever
+	// phone now sits in that slot.
+	selectedSerial string
+	// emptyPolls counts consecutive polls that found nothing
+	// while a job is running (see pollDevices).
+	emptyPolls int
+	// detectEmptyLogged is true once the current empty state
+	// has been written to detect.log, so the 3s poll does not
+	// append an entry every tick while no phone is attached.
+	// It resets when a device appears.
+	detectEmptyLogged bool
+
+	// Windows driver repair: Android interfaces plugged in with
+	// no driver bound (found by the same poll that lists
+	// devices), plus the one-click fix state.
+	driverIssues []engine.DriverIssue
+	// driverModes are informational vendor-mode detections
+	// (Samsung download, Qualcomm EDL, MediaTek preloader, a
+	// composite parent with a problem): shown with guidance,
+	// never offered a WinUSB bind.
+	driverModes []engine.DriverIssue
+	// driverScan is the last successful PnP scan; a failed scan
+	// keeps it instead of flickering.
+	driverScan          engine.DriverScan
+	driverScanErr       string
+	driverScanErrLogged bool
+	driverFixActive     atomic.Bool
+	driverFixDone       chan driverFixOutcome
+	driverMsg           string
+	xiaomiMsg           string
 
 	// Tools.
 	toolsAdb, toolsFastboot string
@@ -123,8 +158,21 @@ type App struct {
 }
 
 type devResult struct {
-	devs []engine.Device
-	err  error
+	devs    []engine.Device
+	scan    engine.DriverScan
+	scanErr error
+	err     error
+	// manual is true when the user tapped Refresh status:
+	// that listing is always written to detect.log.
+	manual bool
+}
+
+type driverFixOutcome struct {
+	result engine.DriverFixResult
+	err    error
+	// xiaomi routes the message to the Xiaomi fastboot fix
+	// card instead of the USB driver card.
+	xiaomi bool
 }
 
 // NewApp builds the app state. It does not open a window; Run does.
@@ -139,12 +187,13 @@ func NewApp(eng *engine.Engine, s *settings.Settings) *App {
 		eng.SettingsDir = s.PlatformToolsDir
 	}
 	a := &App{
-		Engine:   eng,
-		Settings: s,
-		Theme:    NewTheme(s),
-		devCh:    make(chan devResult, 1),
-		dlDone:   make(chan error, 1),
-		selected: -1,
+		Engine:        eng,
+		Settings:      s,
+		Theme:         NewTheme(s),
+		devCh:         make(chan devResult, 1),
+		dlDone:        make(chan error, 1),
+		driverFixDone: make(chan driverFixOutcome, 1),
+		selected:      -1,
 		tabBar: GlassTabBar{
 			Tabs: []TabDef{
 				{Label: "Home", Glyph: GlyphHome},
@@ -164,16 +213,23 @@ func NewApp(eng *engine.Engine, s *settings.Settings) *App {
 	// GitHub photo in the background — see about.go).
 	ensureAvatarLoaded()
 
-	// Resolve the tools once at startup (local, fast).
+	// Resolve the tools once at startup (local, fast). Keep
+	// whichever tool WAS found even when the other is missing:
+	// discarding a found adb because fastboot is absent made
+	// booted phones invisible too, and hid which tool was
+	// actually missing.
 	adb, fb, err := eng.DetectTools()
 	a.toolsAdb, a.toolsFastboot, a.toolsErr = adb, fb, err
-	if err == nil {
-		eng.AdbPath, eng.FastbootPath = adb, fb
+	if adb != "" {
+		eng.AdbPath = adb
+	}
+	if fb != "" {
+		eng.FastbootPath = fb
 	}
 	return a
 }
 
-// Run opens the 1100x750 window titled "FlashKit · v1.2.1" and runs the
+// Run opens the 1100x750 window titled "FlashKit · v1.3.0" and runs the
 // event loop. It blocks until the window is closed. main.go calls
 // this; it owns app.Main on the main goroutine.
 func Run() error {
@@ -181,7 +237,7 @@ func Run() error {
 	go func() {
 		w := new(app.Window)
 		w.Option(
-			app.Title("FlashKit · v1.2.1"),
+			app.Title("FlashKit · v1.3.0"),
 			// 1000x680 default, 800x520 minimum: the old 1100x750
 			// (min 900x600) did not fit 1024x768 low-end screens.
 			app.Size(unit.Dp(1000), unit.Dp(680)),
@@ -268,14 +324,29 @@ func (a *App) Invalidate() {
 const devicePollInterval = 3 * time.Second
 
 // RefreshDevices re-lists attached targets in the background.
-func (a *App) RefreshDevices() {
-	if a.refreshing.Load() {
+func (a *App) RefreshDevices() { a.refreshDevices(false) }
+
+// RefreshDevicesManual is RefreshDevices for the Refresh status
+// button: the result is always appended to detect.log, so a
+// user reporting "phone not showing" can tap Refresh once and
+// send one log that shows tools, tool output and driver state.
+func (a *App) RefreshDevicesManual() { a.refreshDevices(true) }
+
+func (a *App) refreshDevices(manual bool) {
+	// CompareAndSwap, not Load+Store: the auto-poll ticker and
+	// the UI goroutine can both call this in the same instant,
+	// and two overlapping listings would race to fill devCh.
+	if !a.refreshing.CompareAndSwap(false, true) {
 		return
 	}
-	a.refreshing.Store(true)
 	go func() {
 		devs, err := a.Engine.Devices()
-		a.devCh <- devResult{devs: devs, err: err}
+		// The driver scan is a cheap PnP enumeration with no
+		// subprocess; running it beside the device list means
+		// a phone Windows cannot open (no driver) is reported
+		// in the panel instead of looking unplugged.
+		scan, scanErr := engine.ScanDriverState()
+		a.devCh <- devResult{devs: devs, scan: scan, scanErr: scanErr, err: err, manual: manual}
 		// Wake the loop: pollDevices only runs during a frame, and
 		// Gio only draws on input — without this a refresh that
 		// finishes while the user is idle (e.g. the startup list,
@@ -328,25 +399,155 @@ func (a *App) clicksSuppressed() bool {
 	return a.suppressClicks
 }
 
+// jobRunning reports whether a job is still in flight.
+func (a *App) jobRunning() bool {
+	if a.activeJob == nil {
+		return false
+	}
+	select {
+	case <-a.activeJob.Done:
+		return false
+	default:
+		return true
+	}
+}
+
+// reconcileSelection picks the selection index for a freshly
+// polled list. prevSerial is the serial that was selected before
+// the poll ("" when nothing was). The same phone stays selected
+// wherever it moved in the list. When that phone is gone but
+// others remain, nothing is auto-selected: silently moving the
+// selection to a different phone is how the wrong device gets
+// flashed, so the user picks again. Only a list appearing from
+// no selection at all auto-selects its first entry.
+func reconcileSelection(prevSerial string, devs []engine.Device) int {
+	if len(devs) == 0 {
+		return -1
+	}
+	if prevSerial == "" {
+		return 0
+	}
+	for i, d := range devs {
+		// Wildcard-aware: a '?'-serial phone whose
+		// question-mark count changed between listings is
+		// still the selected phone.
+		if engine.SerialMatches(d.Serial, prevSerial) {
+			return i
+		}
+	}
+	return -1
+}
+
 func (a *App) pollDevices() {
 	select {
 	case r := <-a.devCh:
 		a.refreshing.Store(false)
-		a.devices = r.devs
-		if r.err != nil {
-			a.devErr = r.err.Error()
+		// Driver scan: a failed scan keeps the last known
+		// issues/modes (no Fix-button flicker) and is logged
+		// once until a scan succeeds again.
+		if r.scanErr != nil {
+			a.driverScanErr = r.scanErr.Error()
+			if !a.driverScanErrLogged {
+				a.Engine.LogDetection("driver scan error", a.driverIssues, a.driverModes, r.scanErr)
+				a.driverScanErrLogged = true
+			}
 		} else {
-			a.devErr = ""
+			a.driverScanErr = ""
+			a.driverScanErrLogged = false
+			a.driverScan = r.scan
+			a.driverModes = r.scan.Modes
+			devsForIssues := r.devs
+			if r.err != nil {
+				devsForIssues = a.devices
+			}
+			a.driverIssues = engine.DriverIssuesForDevices(devsForIssues, r.scan)
 		}
-		// Keep the selection if the serial is still there.
-		if a.selected >= 0 && a.selected < len(a.devices) {
-			// Selection stays by index; re-check below on refresh.
+		if r.err != nil {
+			// Diagnostics: a manual Refresh always logs; an
+			// error with an empty list logs once per empty
+			// state. The 3s poll never logs repeatedly.
+			if r.manual || (len(a.devices) == 0 && !a.detectEmptyLogged) {
+				reason := "device list empty"
+				if r.manual {
+					reason = "manual refresh"
+				}
+				a.Engine.LogDetection(reason, a.driverIssues, a.driverModes, r.scanErr)
+				if len(a.devices) == 0 {
+					a.detectEmptyLogged = true
+				}
+			}
+			var missing *engine.MissingToolError
+			if errors.As(r.err, &missing) {
+				// Not transient: a tool is missing and the
+				// listing really is empty. Clear the list
+				// (a stale selection would target a phone
+				// FlashKit can no longer see) and show the
+				// fix; the panel's missing-tools line names
+				// Settings → Download platform-tools.
+				a.devices = nil
+				a.selected = -1
+				a.devErr = r.err.Error()
+				a.Invalidate()
+				return
+			}
+			// A failed listing (adb daemon mid-restart during
+			// Fix connection, a wedged server) says nothing
+			// about the phones: keep the last known list and
+			// selection, and only show the error. Wiping the
+			// list here made a connected phone vanish and
+			// dropped the selection on every transient failure.
+			a.devErr = r.err.Error()
+			a.Invalidate()
+			return
 		}
-		if len(a.devices) == 0 {
-			a.selected = -1
-		} else if a.selected < 0 || a.selected >= len(a.devices) {
-			a.selected = 0
+		a.devErr = ""
+		if r.manual {
+			a.Engine.LogDetection("manual refresh", a.driverIssues, a.driverModes, r.scanErr)
 		}
+		// While a job runs, the target legitimately disappears
+		// for a few seconds (rebooting to fastbootd / sideload /
+		// system). Flipping the panel to NO DEVICE and dropping
+		// the selection mid-job reads as "the phone died", so
+		// hold the last list for a few empty polls; a phone that
+		// is really gone still clears once the grace runs out,
+		// and an empty poll with no job running clears at once.
+		if len(r.devs) == 0 && len(a.devices) > 0 && a.jobRunning() {
+			a.emptyPolls++
+			if a.emptyPolls <= 4 {
+				a.Invalidate()
+				return
+			}
+		}
+		a.emptyPolls = 0
+		prevSerial := a.selectedSerial
+		if prevSerial == "" {
+			if d, ok := a.SelectedDevice(); ok {
+				prevSerial = d.Serial
+			}
+		}
+		a.devices = r.devs
+		if r.scanErr == nil {
+			a.driverIssues = engine.DriverIssuesForDevices(a.devices, a.driverScan)
+		}
+		// One detect.log entry per transition into the empty
+		// state (the startup empty list counts), none while it
+		// stays empty, and the next disappearance logs again.
+		if len(r.devs) == 0 {
+			if !a.detectEmptyLogged && !r.manual {
+				a.Engine.LogDetection("device list empty", a.driverIssues, a.driverModes, r.scanErr)
+			}
+			a.detectEmptyLogged = true
+		} else {
+			a.detectEmptyLogged = false
+		}
+		a.selected = reconcileSelection(prevSerial, a.devices)
+		if a.selected >= 0 {
+			a.selectedSerial = a.devices[a.selected].Serial
+		}
+		// Otherwise selectedSerial stays as the sticky target:
+		// the same phone coming back (replugged, finished
+		// rebooting) reselects itself, and a different phone is
+		// only ever selected by the user tapping it.
 		a.Invalidate()
 	default:
 	}
@@ -373,6 +574,120 @@ func (a *App) StartRepair() {
 	j := a.Engine.RepairTools()
 	a.repairJob = j
 	a.StartJob(j)
+}
+
+// StartDriverFix asks once, then runs the Windows driver
+// repair in the background: the bundled signed Android driver
+// package is staged and assigned to the plugged-in interface
+// that has no driver. Windows shows one admin prompt; the app
+// itself never runs elevated.
+func (a *App) StartDriverFix() {
+	if a.driverFixActive.Load() {
+		return
+	}
+	a.Confirm("Install USB driver (optional)?",
+		"This is optional and only needed if your phone is not detected in fastboot or adb. "+
+			"This installs the standard signed Android USB driver included with FlashKit. "+
+			"Windows will ask for admin permission once. Nothing unsigned is installed, "+
+			"and the driver can be removed later in Device Manager.",
+		"Install driver", func(a *App) bool {
+			if !a.driverFixActive.CompareAndSwap(false, true) {
+				return false
+			}
+			a.driverMsg = ""
+			issues := append([]engine.DriverIssue(nil), a.driverIssues...)
+			go func() {
+				result, err := a.Engine.InstallDriverFix(issues)
+				a.driverFixActive.Store(false)
+				a.driverFixDone <- driverFixOutcome{result: result, err: err}
+				a.Invalidate()
+			}()
+			return false
+		})
+}
+
+// StartXiaomiFix asks once, then runs the optional Xiaomi
+// fastboot fix in the background: registry backup, USB
+// compatibility values, and the signed Xiaomi USB driver
+// package, behind one admin prompt.
+func (a *App) StartXiaomiFix() {
+	if a.driverFixActive.Load() {
+		return
+	}
+	a.Confirm("Xiaomi fastboot fix (optional)?",
+		"Only for Xiaomi/Redmi phones that are not detected in fastboot mode on Windows. "+
+			"FlashKit first backs up the current registry values to a file, then applies the "+
+			"USB compatibility fix for Xiaomi fastboot and installs the signed Xiaomi USB "+
+			"driver included with FlashKit. Windows will ask for admin permission once. "+
+			"Nothing unsigned is installed. Afterwards, replug the phone in fastboot mode; "+
+			"restart the PC if it still does not appear. You can undo the registry part any "+
+			"time with Restore registry backup.",
+		"Apply Xiaomi fix", func(a *App) bool {
+			if !a.driverFixActive.CompareAndSwap(false, true) {
+				return false
+			}
+			a.xiaomiMsg = ""
+			issues := append([]engine.DriverIssue(nil), a.driverIssues...)
+			go func() {
+				result, err := a.Engine.InstallXiaomiFix(issues)
+				a.driverFixActive.Store(false)
+				a.driverFixDone <- driverFixOutcome{result: result, err: err, xiaomi: true}
+				a.Invalidate()
+			}()
+			return false
+		})
+}
+
+// StartXiaomiRestore asks once, then restores the registry
+// backup taken by the Xiaomi fastboot fix.
+func (a *App) StartXiaomiRestore() {
+	if a.driverFixActive.Load() {
+		return
+	}
+	backup := engine.XiaomiRegistryBackupPath()
+	if backup == "" {
+		a.xiaomiMsg = "No registry backup found — the Xiaomi fastboot fix has not been applied from this PC account."
+		a.Toast(a.xiaomiMsg)
+		return
+	}
+	a.Confirm("Restore registry backup?",
+		"This returns the Xiaomi fastboot registry values to exactly what they were before "+
+			"the fix, using the backup file "+backup+". The Xiaomi USB driver stays installed; "+
+			"remove it in Device Manager if you no longer want it. Windows will ask for admin "+
+			"permission once.",
+		"Restore backup", func(a *App) bool {
+			if !a.driverFixActive.CompareAndSwap(false, true) {
+				return false
+			}
+			a.xiaomiMsg = ""
+			go func() {
+				result, err := engine.RestoreXiaomiRegistry()
+				a.driverFixActive.Store(false)
+				a.driverFixDone <- driverFixOutcome{result: result, err: err, xiaomi: true}
+				a.Invalidate()
+			}()
+			return false
+		})
+}
+
+func (a *App) pollDriverFix() {
+	select {
+	case o := <-a.driverFixDone:
+		msg := o.result.Message
+		if o.err != nil {
+			msg = o.err.Error()
+		}
+		if o.xiaomi {
+			a.xiaomiMsg = msg
+		} else {
+			a.driverMsg = msg
+		}
+		a.Toast(msg)
+		// Re-list at once so a phone that just got its driver
+		// appears without waiting for the next poll.
+		a.RefreshDevices()
+	default:
+	}
 }
 
 // StartJob shows a job in the floating job-log panel.
@@ -452,6 +767,7 @@ func (a *App) Layout(gtx layout.Context) {
 
 	a.pollDevices()
 	a.pollDownload()
+	a.pollDriverFix()
 
 	// A repair job just finished: re-list devices now that the adb
 	// server is back up (see StartRepair).

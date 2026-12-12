@@ -1,5 +1,6 @@
 # Binaries — releases carry the exe, the repo carries source.
 FlashKit-Windows.exe
+FlashKit-Windows-64bit.exe
 FlashKit-Windows-diag.exe
 flashkit-linux
 flashkit-linux-diag

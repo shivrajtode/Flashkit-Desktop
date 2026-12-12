@@ -12,6 +12,7 @@ package engine
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -21,13 +22,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
 // Version is the FlashKit feature version this engine implements.
 // It matches the g12 feature map in the APK (PLAN.md §8), now
-// labelled v1.2.1 desktop.
-const Version = "v1.2.1"
+// labelled v1.3.0 desktop.
+const Version = "v1.3.0"
 
 // DefaultJobTimeout is used when a caller passes a non-positive timeout.
 const DefaultJobTimeout = 300 * time.Second
@@ -43,6 +45,26 @@ type Engine struct {
 	AdbPath      string
 	FastbootPath string
 	SettingsDir  string
+
+	// lastDetect is the raw probe from the most recent
+	// Devices() listing, kept for detect.log (see
+	// detect_log.go). Guarded by detectMu: Devices runs on
+	// the poll goroutine, LogDetection on the UI goroutine.
+	detectMu   sync.Mutex
+	lastDetect *detectProbe
+
+	// lastDevices is the most recent non-empty Devices()
+	// listing, kept so a flow preflight can still tell a
+	// fastboot phone apart from a disconnected one when a
+	// fresh `fastboot devices` probe transiently comes back
+	// empty (seen on a real PC 2026-12-12: panel showed
+	// BOOTLOADER, Reboot then failed with "no adb device
+	// found" because the click-time probe listed nothing).
+	// Guarded by devicesMu; only trusted for a few seconds
+	// (see lastKnownDevice in devices.go).
+	devicesMu     sync.Mutex
+	lastDevices   []Device
+	lastDevicesAt time.Time
 }
 
 // New returns an Engine with no tool paths resolved yet.
@@ -213,7 +235,7 @@ func (e *Engine) DetectToolsIn(dir string) (adb, fastboot string, err error) {
 	}
 	if len(missing) > 0 {
 		return adb, fastboot, fmt.Errorf(
-			"%s not found: install Android platform-tools or set the tools directory in settings (searched settings dir, PATH, %s)",
+			"%s not found: download platform-tools in Settings (Download platform-tools), or set the tools directory there (searched settings dir, PATH, %s)",
 			strings.Join(missing, " and "), strings.Join(platformToolsDirs(), ", "))
 	}
 	return adb, fastboot, nil
@@ -436,4 +458,33 @@ func runOutput(binary string, args []string, timeout time.Duration) (string, err
 		return string(out), fmt.Errorf("command timed out after %s: %s %s", timeout, binary, strings.Join(args, " "))
 	}
 	return string(out), err
+}
+
+// runOutputSplit is runOutput with stdout and stderr kept apart
+// plus the process exit code (-1 when the process never ran to
+// completion). Device detection uses it so detect.log can show
+// exactly which stream a tool complained on; parsing still sees
+// stdout+stderr joined, as before, because adb daemon chatter
+// and fastboot getvar output arrive on stderr.
+func runOutputSplit(binary string, args []string, timeout time.Duration) (stdout, stderr string, exit int, err error) {
+	if timeout <= 0 {
+		timeout = 15 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, args...) //nolint:gosec // argv slice only, no shell
+	hideChildConsole(cmd)                            // Windows: no console window for the adb/fastboot child
+	var outBuf, errBuf bytes.Buffer
+	cmd.Stdout = &outBuf
+	cmd.Stderr = &errBuf
+	err = cmd.Run()
+	exit = -1
+	if cmd.ProcessState != nil {
+		exit = cmd.ProcessState.ExitCode()
+	}
+	if ctx.Err() != nil {
+		return outBuf.String(), errBuf.String(), exit,
+			fmt.Errorf("command timed out after %s: %s %s", timeout, binary, strings.Join(args, " "))
+	}
+	return outBuf.String(), errBuf.String(), exit, err
 }

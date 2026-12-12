@@ -23,7 +23,7 @@ var Credits = []CreditLink{
 	{Label: "Telegram Updates", Text: "https://t.me/shivrajtode", URL: "https://t.me/shivrajtode"},
 	{Label: "Telegram Discussion", Text: "https://t.me/shivrajtodechat", URL: "https://t.me/shivrajtodechat"},
 	{Label: "Telegram Profile", Text: "https://t.me/Shivraj_editx", URL: "https://t.me/Shivraj_editx"},
-	{Label: "Version", Text: "v1.2.1"},
+	{Label: "Version", Text: "v1.3.0"},
 }
 
 // openURLCommand builds the OS command that opens url in the default

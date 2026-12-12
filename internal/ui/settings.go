@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"runtime"
+
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -10,17 +12,20 @@ import (
 )
 
 type settingsState struct {
-	list           widget.List
-	themeSeg       GlassSegmentedControl
-	reduceToggle   Toggle
-	contrastToggle Toggle
-	animToggle     Toggle
-	lowEndToggle   Toggle
-	autofixToggle  Toggle
-	browseBtn      GlassButton
-	downloadBtn    GlassButton
-	redetectBtn    GlassButton
-	coffeeBtn      GlassButton
+	list             widget.List
+	themeSeg         GlassSegmentedControl
+	reduceToggle     Toggle
+	contrastToggle   Toggle
+	animToggle       Toggle
+	lowEndToggle     Toggle
+	autofixToggle    Toggle
+	browseBtn        GlassButton
+	downloadBtn      GlassButton
+	driverBtn        GlassButton
+	xiaomiBtn        GlassButton
+	xiaomiRestoreBtn GlassButton
+	redetectBtn      GlassButton
+	coffeeBtn        GlassButton
 	// One Open button per Credits row (only rows with a URL use one).
 	creditBtns []GlassButton
 }
@@ -43,6 +48,9 @@ func newSettingsState(s *settings.Settings) settingsState {
 	st.autofixToggle.Set(s.Autofix)
 	st.browseBtn = GlassButton{Label: "Browse…", Glyph: GlyphFolder, Small: true}
 	st.downloadBtn = GlassButton{Label: "Download platform-tools", Glyph: GlyphDownload, Small: true}
+	st.driverBtn = GlassButton{Label: "Install USB driver (optional)", Glyph: GlyphDownload, Small: true, Primary: true}
+	st.xiaomiBtn = GlassButton{Label: "Apply Xiaomi fastboot fix", Glyph: GlyphDownload, Small: true, Primary: true}
+	st.xiaomiRestoreBtn = GlassButton{Label: "Restore registry backup", Small: true}
 	st.redetectBtn = GlassButton{Label: "Re-run detection", Glyph: GlyphRefresh, Small: true}
 	st.coffeeBtn = GlassButton{Label: "Buy me a coffee", Primary: true}
 	st.creditBtns = make([]GlassButton, len(Credits))
@@ -153,8 +161,11 @@ func layoutSettings(gtx layout.Context, a *App) layout.Dimensions {
 									if s.redetectBtn.Clicked(gtx) {
 										adb, fb, err := a.Engine.DetectTools()
 										a.toolsAdb, a.toolsFastboot, a.toolsErr = adb, fb, err
-										if err == nil {
-											a.Engine.AdbPath, a.Engine.FastbootPath = adb, fb
+										if adb != "" {
+											a.Engine.AdbPath = adb
+										}
+										if fb != "" {
+											a.Engine.FastbootPath = fb
 										}
 										a.RefreshDevices()
 									}
@@ -318,6 +329,97 @@ func layoutSettings(gtx layout.Context, a *App) layout.Dimensions {
 				})
 			})
 		},
+	}
+
+	// Windows USB driver card sits between Platform-tools and
+	// Appearance on Windows only. It is inserted conditionally
+	// (not an empty section) so other platforms' layout — and
+	// its click coordinates — do not shift.
+	if runtime.GOOS == "windows" {
+		driverCard := func(gtx layout.Context) layout.Dimensions {
+			return ContentCard(gtx, a.Theme, gtx.Dp(unit.Dp(8)), func(gtx layout.Context) layout.Dimensions {
+				return layout.UniformInset(unit.Dp(18)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return DrawLabel(gtx, a.Theme, "USB driver (optional)", TypeSubheadline, font.SemiBold, pal.Text)
+						}),
+						layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return DrawLabel(gtx, a.Theme, "Optional \u2014 only needed if your phone is not detected in fastboot or adb. Nothing installs automatically. This installs the standard signed Android USB driver included with FlashKit and asks for administrator permission. On 64-bit Windows this universal build stages the signed driver and may guide you through one short Device Manager pick-from-list step if automatic binding is not possible.", TypeFootnote, font.Normal, pal.Muted)
+						}),
+						layout.Rigid(layout.Spacer{Height: unit.Dp(10)}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							s.driverBtn.Label = "Install USB driver (optional)"
+							if a.driverFixActive.Load() {
+								s.driverBtn.Label = "Installing driver…"
+							}
+							d := s.driverBtn.Layout(gtx, a.Theme)
+							if s.driverBtn.Clicked(gtx) {
+								a.StartDriverFix()
+							}
+							return d
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if a.driverMsg == "" {
+								return layout.Dimensions{}
+							}
+							return layout.Inset{Top: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return DrawLabel(gtx, a.Theme, a.driverMsg, TypeFootnote, font.Normal, pal.Muted)
+							})
+						}),
+					)
+				})
+			})
+
+		}
+		xiaomiCard := func(gtx layout.Context) layout.Dimensions {
+			return ContentCard(gtx, a.Theme, gtx.Dp(unit.Dp(8)), func(gtx layout.Context) layout.Dimensions {
+				return layout.UniformInset(unit.Dp(18)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return DrawLabel(gtx, a.Theme, "Xiaomi fastboot fix (optional)", TypeSubheadline, font.SemiBold, pal.Text)
+						}),
+						layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return DrawLabel(gtx, a.Theme, "Optional \u2014 only for Xiaomi/Redmi phones that are not detected in fastboot mode on Windows. FlashKit backs up the current registry values to a file first, then applies the USB compatibility fix for Xiaomi fastboot and installs the signed Xiaomi USB driver included with FlashKit. Windows asks for administrator permission once; nothing runs automatically and no terminal or manual registry editing is needed. Afterwards, replug the phone in fastboot mode, and restart the PC if it still does not appear.", TypeFootnote, font.Normal, pal.Muted)
+						}),
+						layout.Rigid(layout.Spacer{Height: unit.Dp(10)}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							s.xiaomiBtn.Label = "Apply Xiaomi fastboot fix"
+							if a.driverFixActive.Load() {
+								s.xiaomiBtn.Label = "Working\u2026"
+							}
+							return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									d := s.xiaomiBtn.Layout(gtx, a.Theme)
+									if s.xiaomiBtn.Clicked(gtx) {
+										a.StartXiaomiFix()
+									}
+									return d
+								}),
+								layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									d := s.xiaomiRestoreBtn.Layout(gtx, a.Theme)
+									if s.xiaomiRestoreBtn.Clicked(gtx) {
+										a.StartXiaomiRestore()
+									}
+									return d
+								}),
+							)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if a.xiaomiMsg == "" {
+								return layout.Dimensions{}
+							}
+							return layout.Inset{Top: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return DrawLabel(gtx, a.Theme, a.xiaomiMsg, TypeFootnote, font.Normal, pal.Muted)
+							})
+						}),
+					)
+				})
+			})
+		}
+		sections = append(sections[:2], append([]func(gtx layout.Context) layout.Dimensions{driverCard, xiaomiCard}, sections[2:]...)...)
 	}
 
 	return s.list.Layout(gtx, len(sections), func(gtx layout.Context, i int) layout.Dimensions {

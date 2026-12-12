@@ -134,8 +134,8 @@ func NewTheme(s *settings.Settings) *Theme {
 		// Low-end mode snaps springs instantly: Animations is
 		// honoured only when LowEnd is off, so every existing
 		// `if !th.Animations` snap path covers low-end PCs too.
-		Animations:         s.Animations && !s.LowEnd,
-		LowEnd:             s.LowEnd,
+		Animations: s.Animations && !s.LowEnd,
+		LowEnd:     s.LowEnd,
 	}
 }
 

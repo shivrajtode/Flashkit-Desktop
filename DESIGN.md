@@ -2,10 +2,12 @@
 
 **Version:** v1.2 desktop (renamed from g12, same version number — FileVersion stays 12.0.0.0) · **Date:** 2026-12-06 (restyled: professional tool, no glass)
 **Workspace:** `/home/hatch/workspace/flashkit-desktop/`
-**Deliverable:** `FlashKit-Windows.exe` — ONE universal 32-bit Windows
-exe (see §9: it runs on 32-bit Windows natively, 64-bit Windows via
-WOW64, and ARM64 Windows via x86 emulation) + a Linux binary of the
-same code for testing.
+**Deliverable:** ONE universal Windows exe in the release
+(2026-12-12): `FlashKit-Windows.exe` runs on 32-bit Windows
+natively, 64-bit Windows via WOW64, and ARM64 Windows via x86
+emulation — one file for every PC — plus a Linux binary of the
+same code for testing. A native amd64 build may be produced
+locally for verification but is not part of the release.
 
 ## 1. Stack — Go + Gio (gioui.org) — PROVEN on this VM
 
@@ -40,8 +42,10 @@ export PATH=/usr/local/go/bin:$PATH
 cd ~/workspace/flashkit-desktop
 # Linux test binary:
 go build -o flashkit-linux .
-# The one universal Windows .exe (32-bit, runs everywhere — §9):
+# The universal Windows .exe (32-bit, runs everywhere — §9):
 CGO_ENABLED=0 GOOS=windows GOARCH=386 go build -trimpath -ldflags "-s -w -H windowsgui" -o FlashKit-Windows.exe .
+# The 64-bit Windows .exe (native amd64, modern PCs):
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o FlashKit-Windows-64bit.exe .
 ```
 
 ## 2. Layout
@@ -246,7 +250,7 @@ sideload, and a phone in fastboot showed as nothing.
    reads `adb devices` first (same source the Home tab shows) and
    keeps get-state only as a fallback, then the fastboot check.
    Covered by `TestGetStatePrefersAdbDevicesOverGetState`,
-   `TestGetStateFallsBackToGetState`, `TestDevicesFastbootOnly`.
+   `TestGetStateFallsBackWhenListFails`, `TestDevicesFastbootOnly`.
 3. **Fastboot needs a driver on Windows.** A phone in fastboot mode
    is invisible to `fastboot devices` without the Android
    Bootloader Interface driver, which looks identical to "no
@@ -255,6 +259,139 @@ sideload, and a phone in fastboot showed as nothing.
 4. **Files tab in recovery.** `/sdcard` is encrypted in recovery,
    so the listing failed and the tab showed nothing. It now falls
    back to listing `/` with a hint (internal/ui/files.go).
+
+### Device detection hardening (2026-12-11, test build, not released)
+
+- `Devices()` probes adb and fastboot in parallel with short
+  timeouts (6s/4s), so one hung tool cannot stall the 3s poll.
+  An adb failure no longer hides a fastboot-mode phone.
+- Fastboot entries are probed with `getvar all`: the panel now
+  distinguishes BOOTLOADER from FASTBOOTD (`is-userspace`) and
+  shows product + current slot. A stale adb entry (offline /
+  unauthorized) for a serial answering fastboot no longer masks
+  the bootloader state.
+- Linux `no permissions` devices (missing udev rules) are listed
+  as NO PERMISSIONS with the fix, instead of vanishing. Transient
+  adb states fold into the actionable one (`authorizing` →
+  unauthorized, `connecting` → offline, `rescue` → recovery), and
+  flow errors name the exact fix (Allow prompt, replug, udev).
+- Selection follows the serial across polls, never the list
+  index; a vanished selected phone never silently retargets to
+  another attached phone. A failed listing keeps the last known
+  list, and while a job runs the panel holds the list through a
+  few empty polls (the target rebooting between modes) instead
+  of flashing NO DEVICE.
+- `GetState` treats a successful `adb devices` list as complete
+  (no get-state re-ask for absent serials), and the fastbootd
+  probe checks `fastboot devices` before `getvar`, so waiting
+  for a rebooting phone no longer burns a full timeout per poll.
+- The no-device panel names the host-side fix per OS: Android
+  Bootloader Interface driver on Windows, udev rules on Linux.
+
+### Windows driver repair (2026-12-11, test build, not released)
+
+Real-PC testing showed fastboot still invisible until a driver
+was installed by hand: Windows had no driver bound to the
+bootloader interface (Device Manager Code 28), which no amount
+of adb/fastboot polling can fix from user space.
+
+- Detection is a SetupAPI/CfgMgr32 PnP scan (no subprocess, no
+  locale-fragile text parsing) run beside the device poll:
+  present USB nodes whose compatible IDs are the Android
+  fastboot (FF/42/03) or ADB (FF/42/01) interface classes, or a
+  known Android hardware ID, with problem code 28/1/18 or no
+  bound service. MediaTek preloader nodes are excluded.
+- The repair bundles the standard signed Android USB driver
+  package (`android_winusb.inf` with its signed catalogs and
+  coinstallers, exactly as published; catalog signer Google
+  LLC) inside the exe via go:embed — one file stays one file.
+  An unsigned INF was rejected as a mechanism: 64-bit Windows
+  refuses it at pnputil time (0xE000022F), so it would not work
+  on a stock PC.
+- That package's INF lists Google hardware IDs only, so staging
+  it binds Google phones directly but not other brands. For
+  those, the elevated repair also assigns the package's
+  Bootloader / Composite ADB model to the specific plugged-in
+  interface with SetupAPI (`DiInstallDevice`) — the automated
+  form of Device Manager's "Let me pick from a list". The
+  kernel driver loaded is Microsoft's inbox WinUSB either way;
+  no signature check is weakened and the assignment is
+  removable in Device Manager.
+- Elevation never executes a dropped file. The first design
+  embedded a small unsigned helper exe and launched it from
+  `%LOCALAPPDATA%\FlashKit\driverfix`; real-PC testing showed
+  Windows Application Control (Smart App Control / WDAC)
+  blocking that helper outright, even with FlashKit itself run
+  as administrator. The repair now relaunches FlashKit ITSELF —
+  the same exe the user already ran and Windows already
+  allowed — with the `runas` verb via ShellExecuteEx and a
+  hidden `--driver-fix` flag (one UAC prompt, owned by the
+  foreground window; that instance installs and exits without
+  opening the GUI). When the app already runs as administrator
+  the install runs in-process: no prompt, no child process.
+  Only ERROR_CANCELLED (1223) is reported as a declined prompt;
+  every other launch failure names its real Windows error
+  code. App and elevated instance both append to
+  `driverfix.log` in the extraction folder (extraction,
+  relaunch result and timing, pnputil path/output/exit code,
+  binding, verification re-scan), and failure messages name
+  that log.
+- Staging runs the native pnputil: from this 32-bit process on
+  64-bit Windows that means the `Sysnative` alias, since plain
+  System32 redirects to SysWOW64 and its 32-bit pnputil cannot
+  stage the 64-bit package correctly. Then `/scan-devices`,
+  then a PnP re-scan verifies before success is claimed. The
+  device list refreshes immediately after, so the phone
+  appears without restarting FlashKit.
+- Architecture limit, stated honestly in the UI: the SetupAPI
+  assignment calls refuse to run from a 32-bit process on
+  64-bit Windows (`ERROR_IN_WOW64` — driver installation must
+  run at native architecture, and the universal exe is 386).
+  There, staging still binds Google phones automatically; for
+  other brands the package is in the driver store and the
+  repair finishes with the exact short Device Manager
+  pick-from-list steps instead of pretending. On 32-bit
+  Windows the assignment runs in-process and the repair is
+  fully automatic. Decision taken 2026-12-12: the release
+  contains the universal exe only, with the honest manual
+  finish above on 64-bit Windows when automatic binding is
+  not possible from the universal build. Same code, same embedded signed package; the
+  driverfix paths already keyed off `runtime.GOARCH`
+  (Sysnative pnputil only from the 32-bit process, plain
+  System32 from the native one). One correctness fix came
+  with it: `SP_DRVINFO_DATA_W` cbSize is now set per process
+  architecture (1564 x86 / 1568 x64) instead of always 1568.
+- UI (2026-12-12): there is no driver button on Home. The Home
+  panel only reports a detected driver problem and points to
+  **Settings → Install USB driver (optional)** — the single,
+  optional entry point, only needed when the phone is not
+  detected in fastboot/adb; nothing installs automatically.
+  Linux/macOS are unaffected (udev/kernel binding, no driver
+  needed).
+- Xiaomi fastboot fix (2026-12-12): a second optional Settings
+  card, **Xiaomi fastboot fix (optional)**, for Xiaomi/Redmi
+  phones that never enumerate in fastboot on USB 3 controllers.
+  It bundles the signed Xiaomi USB driver package (INF listing
+  Xiaomi fastboot/adb hardware IDs including
+  `VID_18D1&PID_D00D`, Microsoft-signed catalogs, coinstallers;
+  no vendor installer program) and applies the known usbflags
+  compatibility values (`osvc`, `SkipContainerIdQuery`,
+  `SkipBOSDescriptorQuery` under
+  `HKLM\SYSTEM\CurrentControlSet\Control\usbflags\18D1D00D0100`)
+  through the registry APIs inside the same elevated
+  self-relaunch — no terminal, no manual registry editing.
+  Before writing, the previous values are backed up to a
+  timestamped `.reg` file under
+  `%LOCALAPPDATA%\FlashKit\registry-backup`; **Restore registry
+  backup** returns the key to its exact pre-fix state (values
+  absent before are deleted). Re-applying when already fixed
+  takes no new backup, so the original is never overwritten.
+  Because the Xiaomi INF lists the fastboot hardware ID
+  directly, staging binds the phone even from the universal
+  exe on 64-bit Windows.
+- Limits: the package has no ARM64 model, so ARM64 Windows
+  gets an honest failure message; the exe is still unsigned,
+  so SmartScreen/AV reputation is unchanged by this feature.
 
 ## 4. Environment notes (this VM)
 
@@ -314,6 +451,8 @@ sideload, and a phone in fastboot showed as nothing.
   `FlashKit-Windows.exe` — see §9 for size, hash and verification.
   The old amd64 build (18,169,856 bytes, SHA-256 `c03bde1b…`) is
   superseded; there is no separate 64-bit download any more.
+  Update 2026-12-12: the release is the universal exe only;
+  a native 64-bit build is local verification only.
 
 ## 6. Wine / Winlator support
 
@@ -727,7 +866,13 @@ arguments, no pointer-size assumptions) — verified with
 shipped exe was parsed and carries RT_ICON (type 3) +
 RT_GROUP_ICON (type 14) + RT_VERSION (type 16) + RT_MANIFEST
 (type 24). The old `rsrc_windows_amd64.syso` is left in the tree
-but is no longer used by any build.
+but is no longer used by any build. Update 2026-12-11: the
+64-bit exe (§3) carries its resources the same way in
+`resource_windows_amd64.syso` (goversioninfo `-64=true`, same
+versioninfo.json/icon/manifest); the stale
+`rsrc_windows_amd64.syso` was removed so the amd64 link has
+exactly one `.rsrc` section. `build.sh` regenerates each
+`.syso` when its sources are newer and builds both exes.
 
 Build (see `build.sh`): `CGO_ENABLED=0 GOOS=windows GOARCH=386
 go build -trimpath -ldflags "-s -w -H windowsgui" -o FlashKit-Windows.exe .`

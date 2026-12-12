@@ -13,7 +13,7 @@
 
 **Flash, sideload and rescue an Android device over USB — from your Windows PC.**
 
-One universal download: a single `FlashKit-Windows.exe` runs on every PC — 32-bit, 64-bit and ARM64 Windows. No separate downloads per PC type. It is light for old and low-end desktops: a stripped ~12.5 MB download, event-driven rendering (no idle frame loop), and a Low-end mode in Settings → Appearance.
+One universal Windows download: **`FlashKit-Windows.exe`** runs on every PC — 64-bit Windows, old 32-bit Windows, and ARM64 Windows. Light for old and low-end desktops. Event-driven rendering (no idle frame loop), and a Low-end mode in Settings → Appearance.
 
 No root, no Shizuku, no without-root modes — on a PC, adb/fastboot do everything. No adb/fastboot binaries are bundled; FlashKit uses the platform-tools on your computer.
 
@@ -21,19 +21,32 @@ No root, no Shizuku, no without-root modes — on a PC, adb/fastboot do everythi
 
 ## Download
 
-Get the latest exe from [**Releases**](https://github.com/shivrajtode/Flashkit-Desktop/releases). No install — just run it.
+Get `FlashKit-Windows.exe` from [**Releases**](https://github.com/shivrajtode/Flashkit-Desktop/releases). No install — just run it. One file for every PC.
 
 Requires [Android platform-tools](https://developer.android.com/tools/adb) (`adb` + `fastboot`) on your PC. On first run FlashKit looks for them in Settings, on `PATH`, in the usual SDK locations, and in a `platform-tools/` folder next to the exe. If nothing is found, Settings offers to download Google's official platform-tools zip (with your confirmation) and install it next to the app.
 
 ## What it can do
 
-- **Device detection** (`adb devices` + `fastboot devices`, live refresh) with a clear "no device attached" state. Device actions are disabled, never silently failing, when nothing is plugged in.
+- **Device detection** (`adb devices` + `fastboot devices`, live refresh) that tells booted / recovery / sideload / bootloader / fastbootd apart, and names the fix when a phone is unauthorized, offline, or blocked by missing drivers (Windows) or udev rules (Linux). On Windows, a phone plugged in with no driver bound is detected as such. **Settings → Install USB driver (optional)** installs the standard signed Android USB driver included with FlashKit — optional, only needed if your phone is not detected in fastboot or adb; nothing installs automatically. It asks for administrator permission; nothing unsigned is installed, and the driver can be removed later in Device Manager. On 64-bit Windows this universal build stages the signed driver and may guide you through one short Device Manager pick-from-list step if automatic binding is not possible. **Settings → Xiaomi fastboot fix (optional)** is for Xiaomi/Redmi phones not detected in fastboot mode on Windows: FlashKit backs up the current registry values to a file first, applies the USB compatibility fix for Xiaomi fastboot, and installs the signed Xiaomi USB driver included with FlashKit — no terminal or manual registry editing, one administrator prompt, and **Restore registry backup** undoes the registry part exactly. Device actions are disabled, never silently failing, when nothing is plugged in.
 - **Sideload** a ROM zip, **flash** images/partitions (12 partitions + typed name; risky partitions need a type-the-name confirm), **install APKs** (file picker, drag-and-drop where supported), **reboot** (system / bootloader / recovery / sideload / fastbootd), **GSI flash** (3 chained stages), **recovery black-screen fix**, **erase partition** (triple-gated: two confirms, then type the exact partition name).
 - **Raw console** with all 35 presets (18 fastboot + 17 adb) plus custom commands (`adb …` / `fastboot …` typed input switches tool). Dangerous presets ask first.
 - **File manager over adb** (`/sdcard`: browse, push, pull, delete, rename, new folder) and a **local file browser** for picking zips/images/APKs.
 - **Job log** with live output, progress and Cancel.
 - **Settings**: platform-tools location (auto-detect or download), theme (Light/Dark), Reduce Transparency, Increased Contrast, Low-end mode (old / low-RAM PCs: animations off, job log at 2 fps).
 - **Professional tool look** — flat charcoal `#17181A` + amber `#F59E0B`, solid surfaces, Go + Go Mono type. No gradients, no glass, no decoration. See [DESIGN.md](DESIGN.md) for the spec.
+
+## Phone not detected? How to fix
+
+Work through this list in order — most detection problems are fixed by one of these steps:
+
+1. **Check the basics.** Use a good data cable (not charge-only), plug directly into the PC (avoid hubs), and try another USB port — a USB 2.0 port works better with some older phones. For a booted phone, turn on **USB debugging** (Settings → Developer options) and accept the "Allow USB debugging?" prompt on the phone. Then replug the phone and tap **Refresh** in FlashKit. The device list also refreshes automatically every few seconds.
+2. **Check platform-tools.** FlashKit needs Android platform-tools (`adb` + `fastboot`). If they are missing, open **Settings → Download platform-tools** and confirm, or point FlashKit to your existing platform-tools folder with **Settings → Browse…**.
+3. **Install the USB driver (optional).** If the phone is still not detected in fastboot or adb on Windows, open **Settings → Install USB driver (optional)**. This is optional and nothing installs automatically. It installs the standard signed Android USB driver included with FlashKit after an administrator prompt; nothing unsigned is installed, and the driver can be removed later in Device Manager. On 64-bit Windows this universal build stages the signed driver and may guide you through one short Device Manager pick-from-list step if automatic binding is not possible. Replug the phone afterwards.
+4. **Xiaomi/Redmi fastboot fix (optional).** If a Xiaomi or Redmi phone is not detected in **fastboot mode** on Windows, open **Settings → Xiaomi fastboot fix (optional)** and tap **Apply Xiaomi fastboot fix**. FlashKit first backs up the current registry values to a file (under `%LOCALAPPDATA%\FlashKit\registry-backup`), then applies the USB compatibility fix for Xiaomi fastboot and installs the signed Xiaomi USB driver included with FlashKit — one administrator prompt, no terminal and no manual registry editing. Afterwards replug the phone in fastboot mode; restart the PC if it still does not appear. To undo the registry part, use **Settings → Restore registry backup** — it returns the values to exactly what they were before the fix.
+5. **Administrator / Smart App Control.** If a driver option cannot restart FlashKit as administrator because Windows Smart App Control blocked it, close FlashKit, right-click `FlashKit-Windows.exe` → **Run as administrator**, then use the same Settings option again.
+6. **Antivirus / SmartScreen warning.** FlashKit is not code-signed yet, so Windows may warn on first run. Allow the one file (see ["Virus detected"](#windows-says-virus-detected-when-downloading) below) — never remove your antivirus to run FlashKit.
+
+Samsung download mode, Qualcomm EDL, and MediaTek preloader modes are detected and explained in the app instead of showing as "no device" — those modes need their own vendor tools and are not fixed by the USB driver options above.
 
 ## Screenshots
 
@@ -57,6 +70,7 @@ Requires the **patched Go 1.24.4 toolchain** (see [DESIGN.md](DESIGN.md) §11 an
 ./build.sh
 # Linux test binary:   ./flashkit-linux
 # Universal Windows .exe (runs on every PC): ./FlashKit-Windows.exe
+# 64-bit Windows .exe (modern PCs, one-click driver fix): ./FlashKit-Windows-64bit.exe
 ```
 
 On Linux, Gio v0.10.3 needs Vulkan/EGL/X11 dev packages to compile:

@@ -333,7 +333,11 @@ func layoutFiles(gtx layout.Context, a *App) layout.Dimensions {
 								}),
 								layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
 								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-									return DrawLabel(gtx, a.Theme, e.Name, TypeBody, font.Normal, pal.Text)
+									label := e.Name
+									if e.IsSymlink && e.LinkTarget != "" {
+										label += " -> " + e.LinkTarget
+									}
+									return DrawLabel(gtx, a.Theme, label, TypeBody, font.Normal, pal.Text)
 								}),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 									if e.IsDir {
@@ -416,8 +420,11 @@ func openRemoteDelete(a *App) {
 		return
 	}
 	e := a.files.entries[a.files.selected]
-	a.Confirm("Delete "+e.Name+"?",
-		"This deletes "+e.Path+" from the target. This cannot be undone.",
+	detail := "This deletes " + e.Path + " from the target. This cannot be undone."
+	if e.IsSymlink {
+		detail = "This deletes the link " + e.Path + " (not its target). This cannot be undone."
+	}
+	a.Confirm("Delete "+e.Name+"?", detail,
 		"Delete", func(a *App) bool {
 			job := a.Engine.RemoteDelete(a.Serial(), e.Path)
 			a.StartJob(job)
