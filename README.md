@@ -111,16 +111,12 @@ If FlashKit saved you time, you can support its development from **Settings → 
 - Developer: **Shivraj Tode** — [GitHub](https://github.com/shivrajtode) · Telegram: [Updates](https://t.me/shivrajtode) · [Discussion](https://t.me/shivrajtodechat) · [Profile](https://t.me/Shivraj_editx)
 - Built with [Go](https://go.dev) + [Gio](https://gioui.org) (vendored, see `third_party/gioui.org/PATCHES.md`)
 
-## Code signing policy
+## Code signing
 
-Free code signing provided by [SignPath.io](https://about.signpath.io),
-certificate by [SignPath Foundation](https://signpath.org).
-
-Team roles:
-
-- Authors: [Shivraj Tode](https://github.com/shivrajtode)
-- Reviewers: [Shivraj Tode](https://github.com/shivrajtode)
-- Approvers: [Shivraj Tode](https://github.com/shivrajtode)
+FlashKit Desktop is not code-signed yet, so Windows may show a SmartScreen
+warning on first run. The source is public in this repository and every
+release lists the SHA-256 of the exe so you can verify your download.
+Code signing is planned as the project grows.
 
 Privacy: FlashKit Desktop does not collect telemetry or transfer user
 data to any server. Network access happens only when the user asks for
