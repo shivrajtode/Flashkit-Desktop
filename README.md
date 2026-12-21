@@ -128,6 +128,13 @@ included with FlashKit, only after confirmation and a Windows
 administrator prompt. Device operations run locally over USB through
 adb/fastboot.
 
+## Related projects
+
+More flashing tools by the same developer:
+
+- **[Super Flasher Advanced](https://github.com/shivrajtode/Super-Flasher-Advanced)** — Native Android app to flash, sideload and rescue a second device over USB OTG — Root, Shizuku and Non-root modes, no PC needed. [![Stars](https://img.shields.io/github/stars/shivrajtode/Super-Flasher-Advanced?style=flat-square)](https://github.com/shivrajtode/Super-Flasher-Advanced/stargazers)
+- **[FlashKit (Termux)](https://github.com/shivrajtode/flashkit)** — Flash, sideload and rescue a second Android device over OTG from a rooted phone, powered by Termux. [![Stars](https://img.shields.io/github/stars/shivrajtode/flashkit?style=flat-square)](https://github.com/shivrajtode/flashkit/stargazers)
+
 <div align="center">
 
 <a href="https://t.me/Shivraj_editx"><img src="https://t.me/i/userpic/320/Shivraj_editx.jpg" width="105" height="105" alt="@Shivraj_editx on Telegram: the live profile picture"></a>&nbsp;<a href="https://t.me/Shivraj_editx"><img src="assets/brand/author-card.svg" alt="Made by @Shivraj_editx on Telegram, creator of FlashKit Desktop" width="420" height="105"></a>
